@@ -58,6 +58,32 @@ export const downloadUrl = (parent: string, name: string) =>
 export const zipUrl = (dir: string) =>
   `${apiBase}api/files/zip?path=${encodeURIComponent(dir)}`
 
+/** 按相对数据目录的完整路径取 inline 资源（影视播放用，支持 Range） */
+export const rawPathUrl = (path: string) =>
+  `${apiBase}api/files/raw?path=${encodeURIComponent(path)}`
+
+export type Movie = {
+  /** 相对数据目录的路径（raw 播放直接用） */
+  path: string
+  /** 相对库根目录的目录（分组展示），库根下为 "" */
+  parent: string
+  name: string
+  size: number
+  modified: number
+}
+
+export type MoviesResponse = {
+  /** 库根目录（相对数据目录，如 "影视"） */
+  root: string
+  truncated: boolean
+  movies: Movie[]
+}
+
+/** 影视库扫描 */
+export function listMovies(): Promise<MoviesResponse> {
+  return getJson<MoviesResponse>(`${apiBase}api/movies`)
+}
+
 export type SearchHit = {
   /** 命中项所在目录（相对搜索起点的路径，根为 ""） */
   parent: string

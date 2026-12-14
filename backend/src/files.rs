@@ -1,13 +1,13 @@
 use axum::{
     Json,
     extract::{Query, State, multipart::MultipartError},
-    http::{StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::AppState;
 
@@ -62,7 +62,7 @@ fn validate_name(name: &str) -> Result<(), FileError> {
 
 /// 把相对路径解析到数据目录内的真实路径。
 /// 安全：拒绝绝对路径与含 `..` 的分段，canonicalize 后校验仍在根目录内（防符号链接逃逸）。
-fn resolve(root: &Path, rel: &str) -> Result<PathBuf, FileError> {
+pub(crate) fn resolve(root: &Path, rel: &str) -> Result<PathBuf, FileError> {
     let root = root.canonicalize().map_err(|_| FileError::NotFound)?;
     let rel = rel.trim_start_matches('/');
     if Path::new(rel).is_absolute() || rel.split('/').any(|seg| seg == "..") {
@@ -173,9 +173,13 @@ fn disposition(name: &str) -> String {
     format!("attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{encoded}")
 }
 
-/// GET /api/files/raw?path=…（inline，预览用）
-pub async fn raw(Query(q): Query<PathQuery>, State(s): State<AppState>) -> Result<Response, FileError> {
-    stream_file(&s.data_dir, &q.path, false).await
+/// GET /api/files/raw?path=…（inline，预览/播放用；支持 Range 请求）
+pub async fn raw(
+    Query(q): Query<PathQuery>,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, FileError> {
+    stream_file(&s.data_dir, &q.path, false, headers.get(header::RANGE)).await
 }
 
 /// GET /api/files/download?path=…（attachment 下载）
@@ -183,10 +187,52 @@ pub async fn download(
     Query(q): Query<PathQuery>,
     State(s): State<AppState>,
 ) -> Result<Response, FileError> {
-    stream_file(&s.data_dir, &q.path, true).await
+    stream_file(&s.data_dir, &q.path, true, None).await
 }
 
-async fn stream_file(root: &Path, rel: &str, attachment: bool) -> Result<Response, FileError> {
+/// Range 解析结果
+type ByteRange = (u64, u64);
+
+/// 解析单段 `bytes=start-end` / `bytes=start-` / `bytes=-suffix`。
+/// 返回：Some(Some(range)) = 可满足；Some(None) = 语法合法但越界（应 416）；None = 语法非法（应忽略，回 200 全量）。
+fn parse_byte_range(spec: &str, total: u64) -> Option<Option<ByteRange>> {
+    let spec = spec.trim();
+    let body = spec.strip_prefix("bytes=")?;
+    if body.contains(',') {
+        return None; // 多段范围不支持，当作非法忽略
+    }
+    let (first, last) = body.split_once('-')?;
+    let (first, last) = (first.trim(), last.trim());
+    if first.is_empty() {
+        // 后缀范围：bytes=-N → 最后 N 字节
+        let n: u64 = last.parse().ok()?;
+        if n == 0 || total == 0 {
+            return Some(None);
+        }
+        Some(Some((total.saturating_sub(n), total - 1)))
+    } else {
+        let start: u64 = first.parse().ok()?;
+        if start >= total {
+            return Some(None); // 越界（先于 last<first 判断，RFC 9110 unsatisfiable）
+        }
+        let end = if last.is_empty() {
+            total - 1
+        } else {
+            last.parse::<u64>().ok()?.min(total - 1)
+        };
+        if start > end {
+            return None; // last < first：语法非法，忽略回 200
+        }
+        Some(Some((start, end)))
+    }
+}
+
+async fn stream_file(
+    root: &Path,
+    rel: &str,
+    attachment: bool,
+    range: Option<&HeaderValue>,
+) -> Result<Response, FileError> {
     let path = resolve(root, rel)?;
     let meta = tokio::fs::metadata(&path).await.map_err(FileError::Io)?;
     if meta.is_dir() {
@@ -194,20 +240,60 @@ async fn stream_file(root: &Path, rel: &str, attachment: bool) -> Result<Respons
     }
     let file = tokio::fs::File::open(&path).await.map_err(FileError::Io)?;
     let mime = mime_guess::from_path(&path).first_or_octet_stream();
+    let total = meta.len();
 
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
     let mut builder = axum::http::Response::builder()
         .header(header::CONTENT_TYPE, mime.as_ref())
-        .header(header::CONTENT_LENGTH, meta.len());
+        .header(header::ACCEPT_RANGES, "bytes");
     if attachment {
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "file".into());
         builder = builder.header(header::CONTENT_DISPOSITION, disposition(&name));
     }
 
-    let body = axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(file));
-    builder.body(body).map_err(|e| FileError::Io(std::io::Error::other(e)))
+    // Range 仅对 inline 生效（下载始终全量）
+    if !attachment
+        && let Some(spec) = range.and_then(|v| v.to_str().ok())
+    {
+            match parse_byte_range(spec, total) {
+                Some(Some((start, end))) => {
+                    use tokio::io::AsyncSeekExt as _;
+                    let mut file = file;
+                    file.seek(std::io::SeekFrom::Start(start))
+                        .await
+                        .map_err(FileError::Io)?;
+                    let len = end - start + 1;
+                    let body = axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(
+                        file.take(len),
+                    ));
+                    return builder
+                        .status(StatusCode::PARTIAL_CONTENT)
+                        .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
+                        .header(header::CONTENT_LENGTH, len)
+                        .body(body)
+                        .map_err(|e| FileError::Io(std::io::Error::other(e)));
+                }
+                Some(None) => {
+                    // 越界：416 + Content-Range: bytes */total
+                    return builder
+                        .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                        .header(header::CONTENT_RANGE, format!("bytes */{total}"))
+                        .header(header::CONTENT_LENGTH, 0)
+                        .body(axum::body::Body::empty())
+                        .map_err(|e| FileError::Io(std::io::Error::other(e)));
+                }
+                None => {} // 语法非法：按 RFC 忽略，回全量 200
+            }
+    }
+
+    builder
+        .header(header::CONTENT_LENGTH, total)
+        .body(axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(
+            file,
+        )))
+        .map_err(|e| FileError::Io(std::io::Error::other(e)))
 }
 
 // ---- 写操作与搜索 ----

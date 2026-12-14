@@ -564,3 +564,117 @@ a.file-name {
   max-height: 76vh;
   object-fit: contain;
 }
+
+/* ---- 影视库 ---- */
+
+.movies {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.movies-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.movies-title {
+  margin: 0;
+  font-size: 22px;
+  background: linear-gradient(135deg, #6f7dd6, #9ece6a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.movies-count {
+  color: #6b7686;
+  font-size: 13px;
+}
+
+.movies-group {
+  margin-bottom: 20px;
+}
+
+.movies-group-name {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7aa2f7;
+}
+
+.movie-name {
+  color: #cfe0ff;
+}
+
+.movies-empty {
+  margin-top: 56px;
+  text-align: center;
+  color: #9aa4b2;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.movies-empty-sub {
+  font-size: 12px;
+  color: #6b7686;
+}
+
+.player-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  background: rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.player-card {
+  width: min(96vw, 1100px);
+  background: #12161d;
+  border: 1px solid #232a35;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.player-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #1c2330;
+  min-width: 0;
+}
+
+.player-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e6e9ee;
+}
+
+.player-path {
+  color: #6b7686;
+  font-size: 12px;
+}
+
+.player-video {
+  width: 100%;
+  max-height: 78vh;
+  background: #000;
+}
+
+.player-hint {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #6b7686;
+}

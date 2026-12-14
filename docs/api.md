@@ -30,7 +30,9 @@
 
 ### GET /api/files/raw?path=
 
-inline 读文件（图片预览等），支持任意 MIME（mime_guess 推断）。
+inline 读文件（图片预览/视频播放等），MIME 由 mime_guess 推断。
+支持 HTTP Range（视频拖动进度条）：`bytes=start-end`/`start-`/`-suffix` 单段范围 → 206 + `Content-Range`；
+越界 → 416；语法非法（含多段范围）→ 忽略并回全量 200；响应带 `Accept-Ranges: bytes`。
 
 ### GET /api/files/download?path=
 
@@ -85,6 +87,33 @@ Body：`{ "path": "父目录", "name": "旧名", "new_name": "新名" }` → 204
 
 Body：`{ "path": "父目录", "name": "条目名" }` → 204。
 目录递归删除；符号链接只删链接本身（symlink_metadata，不解引用）。
+
+## 影视库
+
+### GET /api/movies
+
+扫描库目录（`DEN_MOVIES_DIR`，相对数据目录，默认 `影视`）下的视频文件。
+BFS 浅层优先，深度上限 4，跳过隐藏文件，不跟随符号链接；
+结果上限 500（`truncated: true`），扫描上限 5 万条目；按（目录，文件名）排序。
+库目录不存在返回空列表（非报错）。视频扩展名：mp4/mkv/avi/mov/wmv/flv/webm/m4v/ts/rmvb/rm/mpg/mpeg/3gp。
+
+```json
+{
+  "root": "影视",
+  "truncated": false,
+  "movies": [
+    {
+      "path": "影视/电影/foo.mkv",
+      "parent": "电影",
+      "name": "foo.mkv",
+      "size": 2147483648,
+      "modified": 1752829600
+    }
+  ]
+}
+```
+
+播放：前端 `<video src=/api/files/raw?path=<movie.path>>`（Range 支持，可拖动进度条）。
 
 ## 系统
 

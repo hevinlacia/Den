@@ -18,7 +18,7 @@ type AppDef = {
 
 const APPS: AppDef[] = [
   { id: 'files', icon: '📁', name: '文件', desc: '浏览 NAS 数据', ready: true, path: '/files', tone: 'linear-gradient(135deg, #f7d774, #e8a33d)' },
-  { id: 'movies', icon: '🎬', name: '影视', desc: '规划中', ready: false, tone: 'linear-gradient(135deg, #6f7dd6, #48509e)' },
+  { id: 'movies', icon: '🎬', name: '影视', desc: '在线播放', ready: true, path: '/movies', tone: 'linear-gradient(135deg, #6f7dd6, #48509e)' },
   { id: 'photos', icon: '🖼️', name: '相册', desc: '规划中', ready: false, tone: 'linear-gradient(135deg, #64b5f6, #3d7dd6)' },
 ]
 
