@@ -1,0 +1,23 @@
+README.md
+  0d99fa2268c752ec 12,28-29,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.4",
+  "base_commit_sha": "0965216f0a347486fdb07f3cbed6845f52bb4f8f",
+  "prompts": {
+    "0d99fa2268c752ec": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a27348-729e-76f5-8449-66621d365ef6",
+        "model": "low-model-auto"
+      },
+      "human_author": "hevinlacia <hevinlacia@gmail.com>",
+      "messages": [],
+      "total_additions": 4,
+      "total_deletions": 4,
+      "accepted_lines": 4,
+      "overriden_lines": 0
+    }
+  }
+}
