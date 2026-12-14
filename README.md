@@ -29,13 +29,20 @@ bun install
 bun dev            # http://localhost:5173
 ```
 
-## 生产部署
+## 部署
+
+统一走 ops-panel（目标机 192.168.6.211，服务名 den）：
 
 ```bash
-cd frontend && bun run build    # 产物输出到 frontend/dist
-cd backend && cargo build --release
-# den-server 会自动托管 frontend/dist（SPA fallback），单进程即可服务前后端
+scripts/deploy.sh              # 构建（前端 DEN_BASE_PATH=/den/）→ 打包 → ops-panel 部署 → edge 确认
+scripts/deploy.sh --no-build   # 直接用现有产物打包
 ```
+
+目标侧布局：`/opt/den/releases/<version>` + `current` symlink；systemd `den.service`
+（`DEN_DATA_DIR=/mnt/nas_data`，`DEN_STATIC_DIR=/opt/den/current/frontend/dist`，:8000）。
+健康检查失败 ops-panel 自动回退上一版。入口：https://edge.tail260d93.ts.net/den/（LAN：http://edge.lan/den/）。
+
+本地裸跑（开发）：`cd backend && cargo run`，前端 `bun dev` 代理 /api，产物托管路径默认仓内 `frontend/dist`。
 
 ## 环境变量
 
@@ -43,6 +50,7 @@ cd backend && cargo build --release
 |---|---|---|
 | `PORT` | `8000` | 后端监听端口 |
 | `DEN_DATA_DIR` | `/mnt/nas_data` | 文件浏览根目录 |
+| `DEN_STATIC_DIR` | `<仓>/frontend/dist` | 前端产物目录（部署机必须显式设，指向 `/opt/den/current/frontend/dist`） |
 | `RUST_LOG` | `den_server=debug,tower_http=info` | 日志级别 |
 
 ## 规划

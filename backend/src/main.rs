@@ -48,8 +48,12 @@ async fn main() {
     let state = AppState { data_dir };
 
     // 生产模式下托管前端构建产物（SPA fallback 到 index.html）
-    let static_dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
+    // 部署机用 DEN_STATIC_DIR 指向 dist（构建机路径在部署机不存在）；缺省回退仓内相对路径
+    let static_dir = std::env::var("DEN_STATIC_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist")
+        });
     let serve_static = ServeDir::new(&static_dir)
         .not_found_service(ServeFile::new(static_dir.join("index.html")));
 

@@ -15,6 +15,14 @@ export type ListResponse = {
   entries: Entry[]
 }
 
+/**
+ * API 前缀：跟随 vite base（本地开发 = /，edge 子路径部署 = /den/）。
+ * fetch 用绝对路径 /api 会绕过部署前缀，必须拼上 base。
+ */
+export const apiBase = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url)
   if (!res.ok) {
@@ -31,7 +39,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export function listFiles(path: string): Promise<ListResponse> {
-  return getJson<ListResponse>(`/api/files?path=${encodeURIComponent(path)}`)
+  return getJson<ListResponse>(`${apiBase}api/files?path=${encodeURIComponent(path)}`)
 }
 
 function entryPath(parent: string, name: string): string {
@@ -40,11 +48,11 @@ function entryPath(parent: string, name: string): string {
 
 /** 文件 inline 访问（图片预览等） */
 export const rawUrl = (parent: string, name: string) =>
-  `/api/files/raw?path=${encodeURIComponent(entryPath(parent, name))}`
+  `${apiBase}api/files/raw?path=${encodeURIComponent(entryPath(parent, name))}`
 
 /** 文件下载 */
 export const downloadUrl = (parent: string, name: string) =>
-  `/api/files/download?path=${encodeURIComponent(entryPath(parent, name))}`
+  `${apiBase}api/files/download?path=${encodeURIComponent(entryPath(parent, name))}`
 
 export function formatSize(size: number): string {
   if (size < 1024) return `${size} B`

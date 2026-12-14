@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { apiBase } from '../lib/api'
 import '../App.css'
 
 type Health = { name: string; status: string; version: string }
@@ -9,7 +10,7 @@ function Home() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch('/api/health')
+    fetch(`${apiBase}api/health`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         return r.json()
