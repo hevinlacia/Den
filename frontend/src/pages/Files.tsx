@@ -1,18 +1,29 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   type Entry,
   type ListResponse,
+  type SearchHit,
+  deleteEntry,
   downloadUrl,
   formatSize,
   formatTime,
   isImage,
   listFiles,
+  mkdir,
   rawUrl,
+  renameEntry,
+  searchFiles,
+  uploadFiles,
+  zipUrl,
 } from '../lib/api'
 import '../App.css'
 
 type SortKey = 'name' | 'size' | 'time'
+type Dialog =
+  | { mode: 'mkdir' }
+  | { mode: 'rename'; name: string }
+  | null
 
 function Files() {
   const [params, setParams] = useSearchParams()
@@ -23,7 +34,17 @@ function Files() {
   const [sort, setSort] = useState<SortKey>('name')
   const [preview, setPreview] = useState<Entry | null>(null)
 
-  useEffect(() => {
+  // 工具栏状态
+  const [query, setQuery] = useState('')
+  const [searchResult, setSearchResult] = useState<{ q: string; data: SearchHit[]; truncated: boolean } | null>(null)
+  const [uploadPct, setUploadPct] = useState<number | null>(null)
+  const [actionError, setActionError] = useState('')
+  const [dragOver, setDragOver] = useState(false)
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [dialogValue, setDialogValue] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const refresh = useCallback(() => {
     let cancelled = false
     setLoading(true)
     setError('')
@@ -46,7 +67,23 @@ function Files() {
     }
   }, [path])
 
-  // 服务端已保证目录在前；这里按用户选择重排文件部分
+  useEffect(refresh, [refresh])
+
+  // 搜索：输入防抖 400ms；清空输入框即退出搜索模式（展示层用 activeQuery 派生，不额外清 state）
+  const activeQuery = query.trim()
+  const searching = Boolean(activeQuery) && (!searchResult || searchResult.q !== activeQuery)
+
+  useEffect(() => {
+    const q = query.trim()
+    if (!q) return
+    const t = setTimeout(() => {
+      searchFiles(path, q)
+        .then((r) => setSearchResult({ q, data: r.results, truncated: r.truncated }))
+        .catch((e: Error) => setActionError(e.message))
+    }, 400)
+    return () => clearTimeout(t)
+  }, [query, path])
+
   const entries = useMemo(() => {
     const list = data ? [...data.entries] : []
     if (sort === 'size') list.sort((a, b) => (a.kind === b.kind ? b.size - a.size : a.kind.localeCompare(b.kind)))
@@ -55,16 +92,97 @@ function Files() {
   }, [data, sort])
 
   const segments = path.split('/').filter(Boolean)
-  const go = (rel: string) => setParams(rel ? { path: rel } : {})
+  const go = (rel: string) => {
+    setQuery('')
+    setParams(rel ? { path: rel } : {})
+  }
   const openDir = (name: string) => go(path ? `${path}/${name}` : name)
 
+  const doUpload = useCallback(
+    (files: File[]) => {
+      if (files.length === 0) return
+      setActionError('')
+      setUploadPct(0)
+      uploadFiles(path, files, setUploadPct)
+        .then(() => {
+          // 简单延时让 100% 可见
+          setTimeout(() => setUploadPct(null), 400)
+          refresh()
+        })
+        .catch((e: Error) => {
+          setUploadPct(null)
+          setActionError(`上传失败：${e.message}`)
+        })
+    },
+    [path, refresh],
+  )
+
+  const pickFiles = () => fileInputRef.current?.click()
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDragOver(false)
+    doUpload(Array.from(e.dataTransfer.files))
+  }
+
+  const runMkdir = () => {
+    const name = dialogValue.trim()
+    if (!name) return
+    mkdir(path, name)
+      .then(() => {
+        setDialog(null)
+        refresh()
+      })
+      .catch((e: Error) => setActionError(`新建失败：${e.message}`))
+  }
+
+  const runRename = (oldName: string) => {
+    const newName = dialogValue.trim()
+    if (!newName || newName === oldName) {
+      setDialog(null)
+      return
+    }
+    renameEntry(path, oldName, newName)
+      .then(() => {
+        setDialog(null)
+        refresh()
+      })
+      .catch((e: Error) => setActionError(`重命名失败：${e.message}`))
+  }
+
+  const runDelete = (e: Entry | SearchHit) => {
+    const label = e.kind === 'dir' ? `文件夹「${e.name}」及其全部内容` : `文件「${e.name}」`
+    if (!window.confirm(`确定删除${label}吗？此操作不可恢复。`)) return
+    setActionError('')
+    deleteEntry(path, e.name)
+      .then(refresh)
+      .catch((err: Error) => setActionError(`删除失败：${err.message}`))
+  }
+
+  const openDialog = (mode: 'mkdir' | 'rename', name = '') => {
+    setDialogValue(name)
+    setDialog(mode === 'mkdir' ? { mode } : { mode, name })
+  }
+
+  const searchRootLabel = data?.root_name ?? '文件'
+
   return (
-    <main className="files">
+    <main
+      className="files"
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (uploadPct === null) setDragOver(true)
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragOver(false)
+      }}
+      onDrop={onDrop}
+    >
       <header className="files-head">
         <Link to="/" className="files-back">← 首页</Link>
         <nav className="crumbs">
           <button className="crumb" onClick={() => go('')}>
-            {data?.root_name ?? '文件'}
+            {searchRootLabel}
           </button>
           {segments.map((seg, i) => (
             <button
@@ -78,18 +196,81 @@ function Files() {
             </button>
           ))}
         </nav>
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="files-sort">
-          <option value="name">按名称</option>
-          <option value="size">按大小</option>
-          <option value="time">按时间</option>
-        </select>
+        <div className="files-tools">
+          <input
+            className="search-input"
+            type="search"
+            placeholder="搜索当前目录…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="files-sort">
+            <option value="name">按名称</option>
+            <option value="size">按大小</option>
+            <option value="time">按时间</option>
+          </select>
+          <button className="btn" onClick={() => openDialog('mkdir')}>新建文件夹</button>
+          <button className="btn btn-primary" onClick={pickFiles}>上传</button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              doUpload(Array.from(e.target.files ?? []))
+              e.target.value = ''
+            }}
+          />
+        </div>
       </header>
 
-      {loading && <p className="files-hint">加载中…</p>}
-      {error && <p className="files-hint files-error">{error}</p>}
-      {!loading && !error && entries.length === 0 && <p className="files-hint">空目录</p>}
+      {uploadPct !== null && (
+        <div className="upload-bar-wrap">
+          <div className="upload-bar" style={{ width: `${uploadPct}%` }} />
+          <span className="upload-bar-text">上传中 {uploadPct}%</span>
+        </div>
+      )}
+      {actionError && <p className="files-hint files-error">{actionError}</p>}
 
-      {!loading && !error && entries.length > 0 && (
+      {searchResult && activeQuery === searchResult.q && (
+        <div className="search-banner">
+          搜索「{searchResult.q}」：{searchResult.data.length} 个结果
+          {searchResult.truncated && '（已达上限，仅显示前 200 条）'}
+          <button className="search-clear" onClick={() => setQuery('')}>✕ 退出搜索</button>
+        </div>
+      )}
+      {searching && <p className="files-hint">搜索中…</p>}
+
+      {loading && !(searchResult && activeQuery === searchResult.q) && <p className="files-hint">加载中…</p>}
+      {error && !(searchResult && activeQuery === searchResult.q) && <p className="files-hint files-error">{error}</p>}
+      {!loading && !error && !(searchResult && activeQuery === searchResult.q) && entries.length === 0 && <p className="files-hint">空目录</p>}
+
+      {searchResult && activeQuery === searchResult.q && searchResult.data.length === 0 && !searching && (
+        <p className="files-hint">没有匹配「{searchResult.q}」的文件</p>
+      )}
+
+      {searchResult && activeQuery === searchResult.q && searchResult.data.length > 0 && (
+        <ul className="files-list">
+          {searchResult.data.map((hit) => (
+            <li key={`${hit.parent}/${hit.name}`} className={`file-row ${hit.kind}`}>
+              <span className="hit-dir">
+                <button className="crumb" onClick={() => go(joinRel(path, hit.parent))}>
+                  {joinRel(path, hit.parent) || searchRootLabel}/
+                </button>
+              </span>
+              {hit.kind === 'dir' ? (
+                <button className="file-name" onClick={() => go(joinRel(path, hit.parent, hit.name))}>📁 {hit.name}</button>
+              ) : (
+                <a className="file-name" href={downloadUrl(joinRel(path, hit.parent), hit.name)} download={hit.name}>📄 {hit.name}</a>
+              )}
+              <span className="file-size">{hit.kind === 'dir' ? '-' : formatSize(hit.size)}</span>
+              <span className="file-time">{formatTime(hit.modified)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!loading && !error && !searchResult && entries.length > 0 && (
         <ul className="files-list">
           {entries.map((e) => (
             <li key={e.name} className={`file-row ${e.kind}`}>
@@ -102,12 +283,59 @@ function Files() {
               )}
               <span className="file-size">{e.kind === 'dir' ? '-' : formatSize(e.size)}</span>
               <span className="file-time">{formatTime(e.modified)}</span>
-              {e.kind === 'file' && (
-                <a className="file-dl" href={downloadUrl(path, e.name)} download={e.name} title="下载">⬇</a>
-              )}
+              <span className="file-actions">
+                {e.kind === 'file' ? (
+                  <a className="file-act" href={downloadUrl(path, e.name)} download={e.name} title="下载">⬇</a>
+                ) : (
+                  <a className="file-act" href={zipUrl(path ? `${path}/${e.name}` : e.name)} title="打包下载为 zip">📦</a>
+                )}
+                <button className="file-act" onClick={() => openDialog('rename', e.name)} title="重命名">✏️</button>
+                <button className="file-act file-act-danger" onClick={() => runDelete(e)} title="删除">🗑</button>
+              </span>
             </li>
           ))}
         </ul>
+      )}
+
+      {dragOver && uploadPct === null && (
+        <div
+          className="drop-overlay"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={onDrop}
+        >
+          <div className="drop-card">松开鼠标，上传到当前目录</div>
+        </div>
+      )}
+
+      {dialog && (
+        <div className="modal-mask" onClick={() => setDialog(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal-title">{dialog.mode === 'mkdir' ? '新建文件夹' : `重命名「${dialog.name}」`}</h3>
+            <input
+              className="modal-input"
+              autoFocus
+              value={dialogValue}
+              placeholder={dialog.mode === 'mkdir' ? '文件夹名称' : '新名称'}
+              onChange={(e) => setDialogValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (dialog.mode === 'mkdir') runMkdir()
+                  else runRename(dialog.name)
+                }
+                if (e.key === 'Escape') setDialog(null)
+              }}
+            />
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setDialog(null)}>取消</button>
+              <button
+                className="btn btn-primary"
+                onClick={() => (dialog.mode === 'mkdir' ? runMkdir() : runRename(dialog.name))}
+              >
+                确定
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {preview && (
@@ -126,6 +354,11 @@ function Files() {
       )}
     </main>
   )
+}
+
+/** 拼接相对路径（可变参数段，过滤空段） */
+function joinRel(...parts: string[]): string {
+  return parts.filter(Boolean).join('/')
 }
 
 export default Files

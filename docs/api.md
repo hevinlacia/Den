@@ -1,0 +1,88 @@
+# Den API 契约
+
+所有接口前缀 `/api`，JSON UTF-8。路径参数 `path` 均为相对 `DEN_DATA_DIR` 的相对路径（根目录传空）。
+后端统一做路径安全校验：拒绝绝对路径、`..` 分段、canonicalize 后逃逸数据目录的符号链接。
+
+错误响应统一格式：`{ "error": "中文提示" }`。
+
+| 状态码 | 含义 |
+|---|---|
+| 400 | 参数非法 / 非法文件名 / 不是目录 |
+| 404 | 路径不存在 |
+| 409 | 同名条目已存在 |
+
+## 文件浏览
+
+### GET /api/files?path=
+
+列目录。目录在前、名称升序；隐藏文件（`.` 开头）不返回。
+
+```json
+{
+  "path": "图片",
+  "root_name": "nas_data",
+  "entries": [
+    { "name": "画师作品", "kind": "dir", "size": 0, "modified": 1752829600 },
+    { "name": "pic1.jpg", "kind": "file", "size": 10240, "modified": 1752829600 }
+  ]
+}
+```
+
+### GET /api/files/raw?path=
+
+inline 读文件（图片预览等），支持任意 MIME（mime_guess 推断）。
+
+### GET /api/files/download?path=
+
+attachment 下载单文件，`Content-Disposition` 带 RFC 5987 UTF-8 文件名。
+
+### GET /api/files/zip?path=
+
+目录在线打包 zip 下载（含子目录，跳过隐藏文件；archive 内路径前缀为目录名）。
+服务端先压缩到临时文件再流式回传，响应结束后临时文件自动删除。
+
+### GET /api/files/search?path=&q=
+
+在 `path` 子树内递归按文件名搜索（大小写不敏感的包含匹配，跳过隐藏文件）。
+最多返回 200 条（`truncated: true` 表示被截断）；扫描上限 10 万条目。
+
+```json
+{
+  "path": "图片",
+  "query": "pic",
+  "truncated": false,
+  "results": [
+    { "parent": "画师作品", "name": "pic2.jpg", "kind": "file", "size": 2048, "modified": 1752829600 }
+  ]
+}
+```
+
+`parent` 为命中项所在目录相对搜索起点的路径（搜索起点下为 `""`），前端用 `path + parent` 拼导航目标。
+
+## 写操作
+
+### POST /api/files/upload?path=目标目录
+
+multipart/form-data，文件字段名固定 `files`（可多个）。同名文件覆盖。
+文件名取客户端文件名最后一段并校验（拒绝 `..`、路径分隔符、`.` 开头等）。
+请求体上限 2GB。成功：`{ "saved": 2 }`。
+
+### POST /api/files/mkdir
+
+Body：`{ "path": "父目录", "name": "新目录名" }` → 201；重名 409。
+
+### POST /api/files/rename
+
+Body：`{ "path": "父目录", "name": "旧名", "new_name": "新名" }` → 204；目标已存在 409。
+仅支持同目录内重命名。
+
+### POST /api/files/delete
+
+Body：`{ "path": "父目录", "name": "条目名" }` → 204。
+目录递归删除；符号链接只删链接本身（symlink_metadata，不解引用）。
+
+## 系统
+
+### GET /api/health
+
+`{ "name": "Den", "status": "ok", "version": "0.1.0" }`

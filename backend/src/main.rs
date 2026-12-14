@@ -1,6 +1,6 @@
 mod files;
 
-use axum::{Json, Router, routing::get};
+use axum::{Json, Router, extract::DefaultBodyLimit, routing::{get, post}};
 use serde::Serialize;
 use std::path::PathBuf;
 use tower_http::cors::CorsLayer;
@@ -62,6 +62,14 @@ async fn main() {
         .route("/api/files", get(files::list))
         .route("/api/files/raw", get(files::raw))
         .route("/api/files/download", get(files::download))
+        .route("/api/files/upload", post(files::upload))
+        .route("/api/files/zip", get(files::zip_dir))
+        .route("/api/files/search", get(files::search))
+        .route("/api/files/mkdir", post(files::mkdir))
+        .route("/api/files/rename", post(files::rename))
+        .route("/api/files/delete", post(files::delete))
+        // 上传体上限 2GB（NAS 大文件场景）
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024 * 1024))
         .fallback_service(serve_static)
         .layer(CorsLayer::permissive())
         .with_state(state);

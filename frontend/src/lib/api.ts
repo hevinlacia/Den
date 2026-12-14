@@ -54,6 +54,99 @@ export const rawUrl = (parent: string, name: string) =>
 export const downloadUrl = (parent: string, name: string) =>
   `${apiBase}api/files/download?path=${encodeURIComponent(entryPath(parent, name))}`
 
+/** 目录打包 zip 下载 */
+export const zipUrl = (dir: string) =>
+  `${apiBase}api/files/zip?path=${encodeURIComponent(dir)}`
+
+export type SearchHit = {
+  /** 命中项所在目录（相对搜索起点的路径，根为 ""） */
+  parent: string
+  name: string
+  kind: 'dir' | 'file'
+  size: number
+  modified: number
+}
+
+export type SearchResponse = {
+  path: string
+  query: string
+  truncated: boolean
+  results: SearchHit[]
+}
+
+/** 递归搜索当前目录子树 */
+export function searchFiles(path: string, q: string): Promise<SearchResponse> {
+  return getJson<SearchResponse>(
+    `${apiBase}api/files/search?path=${encodeURIComponent(path)}&q=${encodeURIComponent(q)}`,
+  )
+}
+
+async function postJson(url: string, body: unknown): Promise<void> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      const data = await res.json()
+      if (data?.error) message = data.error
+    } catch {
+      /* 非 JSON 响应，保留默认信息 */
+    }
+    throw new Error(message)
+  }
+}
+
+/** 新建文件夹 */
+export const mkdir = (parent: string, name: string) =>
+  postJson(`${apiBase}api/files/mkdir`, { path: parent, name })
+
+/** 同目录内重命名 */
+export const renameEntry = (parent: string, name: string, newName: string) =>
+  postJson(`${apiBase}api/files/rename`, { path: parent, name, new_name: newName })
+
+/** 删除文件/目录（目录递归删除） */
+export const deleteEntry = (parent: string, name: string) =>
+  postJson(`${apiBase}api/files/delete`, { path: parent, name })
+
+/**
+ * 上传多个文件到指定目录（XHR 以支持进度回调）。
+ * 服务端同名覆盖；成功后调用方需刷新列表。
+ */
+export function uploadFiles(
+  parent: string,
+  files: File[],
+  onProgress?: (pct: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData()
+    for (const f of files) form.append('files', f, f.name)
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${apiBase}api/files/upload?path=${encodeURIComponent(parent)}`)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100))
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve()
+        return
+      }
+      let message = `HTTP ${xhr.status}`
+      try {
+        const data = JSON.parse(xhr.responseText)
+        if (data?.error) message = data.error
+      } catch {
+        /* 非 JSON 响应 */
+      }
+      reject(new Error(message))
+    }
+    xhr.onerror = () => reject(new Error('网络错误'))
+    xhr.send(form)
+  })
+}
+
 export function formatSize(size: number): string {
   if (size < 1024) return `${size} B`
   const units = ['KB', 'MB', 'GB', 'TB']
