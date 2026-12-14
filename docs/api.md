@@ -41,16 +41,21 @@ attachment 下载单文件，`Content-Disposition` 带 RFC 5987 UTF-8 文件名�
 目录在线打包 zip 下载（含子目录，跳过隐藏文件；archive 内路径前缀为目录名）。
 服务端先压缩到临时文件再流式回传，响应结束后临时文件自动删除。
 
-### GET /api/files/search?path=&q=
+### GET /api/files/search?path=&q=&kind=
 
 在 `path` 子树内递归按文件名搜索（大小写不敏感的包含匹配，跳过隐藏文件）。
-最多返回 200 条（`truncated: true` 表示被截断）；扫描上限 10 万条目。
+- 遍历方式：BFS 层序，**浅层命中优先**，不被深层大目录淹没；不跟随符号链接
+- `kind` 可选：`dir` / `file` / 缺省（全部），非法值 400
+- 最多返回 200 条（`truncated: true` 表示被截断）；扫描上限 20 万条目、深度上限 32 层
+- `scanned` 返回实际扫描条目数，供前端展示
 
 ```json
 {
   "path": "图片",
   "query": "pic",
+  "kind": "all",
   "truncated": false,
+  "scanned": 3452,
   "results": [
     { "parent": "画师作品", "name": "pic2.jpg", "kind": "file", "size": 2048, "modified": 1752829600 }
   ]

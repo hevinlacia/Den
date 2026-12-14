@@ -367,6 +367,8 @@ pub struct SearchQuery {
     path: Option<String>,
     /// 按文件名包含匹配（大小写不敏感）
     q: String,
+    /// 结果类型过滤："dir" | "file"（缺省 = 全部）
+    kind: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -385,15 +387,22 @@ pub struct SearchResponse {
     /// 搜索起点（相对数据目录）
     pub path: String,
     pub query: String,
+    /// 本次生效的类型过滤（"all" | "dir" | "file"）
+    pub kind: &'static str,
     /// 结果是否因达到上限而被截断
     pub truncated: bool,
+    /// 实际扫描的条目数（含不匹配的）
+    pub scanned: usize,
     pub results: Vec<SearchHit>,
 }
 
 const SEARCH_MAX_RESULTS: usize = 200;
-const SEARCH_MAX_SCAN: usize = 100_000;
+const SEARCH_MAX_SCAN: usize = 200_000;
+const SEARCH_MAX_DEPTH: usize = 32;
 
-/// GET /api/files/search?path=&q= 递归搜索子树内文件名（跳过隐藏文件）。
+/// GET /api/files/search?path=&q=&kind= 递归搜索子树内文件名（跳过隐藏文件）。
+/// 实现：BFS 层序遍历——浅层命中优先返回，不被深层大目录淹没；
+/// readdir 的 file_type 对 symlink 返回 false，不会跟随符号链接（防逃逸）。
 pub async fn search(
     Query(q): Query<SearchQuery>,
     State(s): State<AppState>,
@@ -402,66 +411,90 @@ pub async fn search(
     if query.is_empty() {
         return Err(FileError::BadRequest("搜索词不能为空".into()));
     }
+    let kind = match q.kind.as_deref() {
+        None | Some("all") => "all",
+        Some("dir") => "dir",
+        Some("file") => "file",
+        Some(other) => return Err(FileError::BadRequest(format!("非法 kind 过滤值: {other}"))),
+    };
     let rel = q.path.unwrap_or_default();
     let dir = resolve(&s.data_dir, &rel)?;
     let needle = query.to_lowercase();
 
     let root = dir.clone();
-    let (hits, truncated) = tokio::task::spawn_blocking(move || {
+    let (hits, truncated, scanned) = tokio::task::spawn_blocking(move || {
         let mut hits = Vec::new();
         let mut truncated = false;
         let mut scanned = 0usize;
-        for entry in walkdir::WalkDir::new(&root)
-            .min_depth(1)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| {
-                e.file_name()
-                    .to_str()
-                    .map(|n| !n.starts_with('.'))
-                    .unwrap_or(false)
-            })
-        {
-            let Ok(entry) = entry else { continue };
-            scanned += 1;
-            if scanned > SEARCH_MAX_SCAN {
-                truncated = true;
-                break;
-            }
-            let name = entry.file_name().to_string_lossy();
-            if !name.to_lowercase().contains(&needle) {
+        // BFS：队列存 (目录, 深度)，逐层扫描，保证浅层优先
+        let mut queue = std::collections::VecDeque::new();
+        queue.push_back((root.clone(), 0usize));
+        'outer: while let Some((dir, depth)) = queue.pop_front() {
+            let Ok(rd) = std::fs::read_dir(&dir) else {
                 continue;
-            }
-            let Ok(meta) = entry.metadata() else { continue };
-            let parent = entry
-                .path()
-                .parent()
-                .and_then(|p| p.strip_prefix(&root).ok())
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            hits.push(SearchHit {
-                parent,
-                name: name.into_owned(),
-                kind: if entry.file_type().is_dir() { "dir" } else { "file" },
-                size: meta.len(),
-                modified: meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs() as i64)
-                    .unwrap_or(0),
-            });
-            if hits.len() >= SEARCH_MAX_RESULTS {
-                truncated = true;
-                break;
+            };
+            for entry in rd.flatten() {
+                scanned += 1;
+                if scanned > SEARCH_MAX_SCAN {
+                    truncated = true;
+                    break 'outer;
+                }
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let Ok(ft) = entry.file_type() else {
+                    continue;
+                };
+                let is_dir = ft.is_dir();
+                let kind_match = kind == "all"
+                    || (kind == "dir" && is_dir)
+                    || (kind == "file" && !is_dir);
+                if kind_match && name.to_lowercase().contains(&needle) {
+                    let parent = entry
+                        .path()
+                        .parent()
+                        .and_then(|p| p.strip_prefix(&root).ok())
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let (size, modified) = if is_dir {
+                        (0, 0)
+                    } else {
+                        match entry.metadata() {
+                            Ok(m) => (
+                                m.len(),
+                                m.modified()
+                                    .ok()
+                                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                                    .map(|d| d.as_secs() as i64)
+                                    .unwrap_or(0),
+                            ),
+                            Err(_) => (0, 0),
+                        }
+                    };
+                    hits.push(SearchHit {
+                        parent,
+                        name,
+                        kind: if is_dir { "dir" } else { "file" },
+                        size,
+                        modified,
+                    });
+                    if hits.len() >= SEARCH_MAX_RESULTS {
+                        truncated = true;
+                        break 'outer;
+                    }
+                }
+                if is_dir && depth + 1 < SEARCH_MAX_DEPTH {
+                    queue.push_back((entry.path(), depth + 1));
+                }
             }
         }
-        (hits, truncated)
+        (hits, truncated, scanned)
     })
     .await
     .map_err(|e| FileError::Io(std::io::Error::other(e)))?;
 
-    Ok(Json(SearchResponse { path: rel, query, truncated, results: hits }))
+    Ok(Json(SearchResponse { path: rel, query, kind, truncated, scanned, results: hits }))
 }
 
 #[derive(Deserialize)]

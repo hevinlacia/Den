@@ -4,6 +4,7 @@ import {
   type Entry,
   type ListResponse,
   type SearchHit,
+  type SearchKind,
   deleteEntry,
   downloadUrl,
   formatSize,
@@ -36,7 +37,8 @@ function Files() {
 
   // 工具栏状态
   const [query, setQuery] = useState('')
-  const [searchResult, setSearchResult] = useState<{ q: string; data: SearchHit[]; truncated: boolean } | null>(null)
+  const [searchKind, setSearchKind] = useState<SearchKind>('all')
+  const [searchResult, setSearchResult] = useState<{ q: string; kind: SearchKind; data: SearchHit[]; truncated: boolean; scanned: number } | null>(null)
   const [uploadPct, setUploadPct] = useState<number | null>(null)
   const [actionError, setActionError] = useState('')
   const [dragOver, setDragOver] = useState(false)
@@ -71,18 +73,22 @@ function Files() {
 
   // 搜索：输入防抖 400ms；清空输入框即退出搜索模式（展示层用 activeQuery 派生，不额外清 state）
   const activeQuery = query.trim()
-  const searching = Boolean(activeQuery) && (!searchResult || searchResult.q !== activeQuery)
+  const searching =
+    Boolean(activeQuery) &&
+    (!searchResult || searchResult.q !== activeQuery || searchResult.kind !== searchKind)
 
   useEffect(() => {
     const q = query.trim()
     if (!q) return
     const t = setTimeout(() => {
-      searchFiles(path, q)
-        .then((r) => setSearchResult({ q, data: r.results, truncated: r.truncated }))
+      searchFiles(path, q, searchKind)
+        .then((r) =>
+          setSearchResult({ q, kind: r.kind, data: r.results, truncated: r.truncated, scanned: r.scanned }),
+        )
         .catch((e: Error) => setActionError(e.message))
     }, 400)
     return () => clearTimeout(t)
-  }, [query, path])
+  }, [query, searchKind, path])
 
   const entries = useMemo(() => {
     const list = data ? [...data.entries] : []
@@ -204,6 +210,16 @@ function Files() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <select
+            className="files-sort"
+            value={searchKind}
+            onChange={(e) => setSearchKind(e.target.value as SearchKind)}
+            title="搜索结果类型"
+          >
+            <option value="all">全部类型</option>
+            <option value="dir">仅文件夹</option>
+            <option value="file">仅文件</option>
+          </select>
           <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="files-sort">
             <option value="name">按名称</option>
             <option value="size">按大小</option>
@@ -232,10 +248,12 @@ function Files() {
       )}
       {actionError && <p className="files-hint files-error">{actionError}</p>}
 
-      {searchResult && activeQuery === searchResult.q && (
+      {searchResult && activeQuery === searchResult.q && searchKind === searchResult.kind && (
         <div className="search-banner">
           搜索「{searchResult.q}」：{searchResult.data.length} 个结果
-          {searchResult.truncated && '（已达上限，仅显示前 200 条）'}
+          {searchResult.truncated
+            ? `（结果已达上限，扫描了 ${formatCount(searchResult.scanned)} 项；可换更精确关键词或缩小目录范围）`
+            : ` · 已扫描 ${formatCount(searchResult.scanned)} 项`}
           <button className="search-clear" onClick={() => setQuery('')}>✕ 退出搜索</button>
         </div>
       )}
@@ -245,11 +263,11 @@ function Files() {
       {error && !(searchResult && activeQuery === searchResult.q) && <p className="files-hint files-error">{error}</p>}
       {!loading && !error && !(searchResult && activeQuery === searchResult.q) && entries.length === 0 && <p className="files-hint">空目录</p>}
 
-      {searchResult && activeQuery === searchResult.q && searchResult.data.length === 0 && !searching && (
-        <p className="files-hint">没有匹配「{searchResult.q}」的文件</p>
+      {searchResult && activeQuery === searchResult.q && searchKind === searchResult.kind && searchResult.data.length === 0 && !searching && (
+        <p className="files-hint">没有匹配「{searchResult.q}」的{kindLabel(searchKind)}</p>
       )}
 
-      {searchResult && activeQuery === searchResult.q && searchResult.data.length > 0 && (
+      {searchResult && activeQuery === searchResult.q && searchKind === searchResult.kind && searchResult.data.length > 0 && (
         <ul className="files-list">
           {searchResult.data.map((hit) => (
             <li key={`${hit.parent}/${hit.name}`} className={`file-row ${hit.kind}`}>
@@ -359,6 +377,18 @@ function Files() {
 /** 拼接相对路径（可变参数段，过滤空段） */
 function joinRel(...parts: string[]): string {
   return parts.filter(Boolean).join('/')
+}
+
+/** 搜索类型过滤的中文标签（空结果提示用） */
+function kindLabel(kind: SearchKind): string {
+  if (kind === 'dir') return '文件夹'
+  return '文件'
+}
+
+/** 条目数展示（万位缩写） */
+function formatCount(n: number): string {
+  if (n >= 10_000) return `${(n / 10_000).toFixed(1)} 万`
+  return String(n)
 }
 
 export default Files

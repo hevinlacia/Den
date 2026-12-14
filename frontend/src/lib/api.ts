@@ -70,14 +70,18 @@ export type SearchHit = {
 export type SearchResponse = {
   path: string
   query: string
+  kind: 'all' | 'dir' | 'file'
   truncated: boolean
+  scanned: number
   results: SearchHit[]
 }
 
-/** 递归搜索当前目录子树 */
-export function searchFiles(path: string, q: string): Promise<SearchResponse> {
+export type SearchKind = 'all' | 'dir' | 'file'
+
+/** 递归搜索当前目录子树（BFS 浅层优先） */
+export function searchFiles(path: string, q: string, kind: SearchKind = 'all'): Promise<SearchResponse> {
   return getJson<SearchResponse>(
-    `${apiBase}api/files/search?path=${encodeURIComponent(path)}&q=${encodeURIComponent(q)}`,
+    `${apiBase}api/files/search?path=${encodeURIComponent(path)}&q=${encodeURIComponent(q)}&kind=${kind}`,
   )
 }
 
