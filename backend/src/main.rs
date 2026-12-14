@@ -1,8 +1,17 @@
+mod files;
+
 use axum::{Json, Router, routing::get};
 use serde::Serialize;
+use std::path::PathBuf;
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tracing::info;
+
+#[derive(Clone)]
+pub struct AppState {
+    /// 文件浏览根目录（DEN_DATA_DIR）
+    pub data_dir: PathBuf,
+}
 
 #[derive(Serialize)]
 struct Health {
@@ -28,6 +37,16 @@ async fn main() {
         )
         .init();
 
+    let data_dir =
+        PathBuf::from(std::env::var("DEN_DATA_DIR").unwrap_or_else(|_| "/mnt/nas_data".into()));
+    if !data_dir.is_dir() {
+        tracing::warn!(
+            "DEN_DATA_DIR 不存在或不是目录: {}（文件接口将返回 404）",
+            data_dir.display()
+        );
+    }
+    let state = AppState { data_dir };
+
     // 生产模式下托管前端构建产物（SPA fallback 到 index.html）
     let static_dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
@@ -36,8 +55,12 @@ async fn main() {
 
     let app = Router::new()
         .route("/api/health", get(health))
+        .route("/api/files", get(files::list))
+        .route("/api/files/raw", get(files::raw))
+        .route("/api/files/download", get(files::download))
         .fallback_service(serve_static)
-        .layer(CorsLayer::permissive());
+        .layer(CorsLayer::permissive())
+        .with_state(state);
 
     let port: u16 = std::env::var("PORT")
         .ok()

@@ -92,9 +92,12 @@ name = "den-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "mime_guess",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-util",
  "tower-http",
  "tracing",
  "tracing-subscriber",
