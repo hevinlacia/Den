@@ -9,7 +9,7 @@
 ```
 Den/
 ├── backend/    # Rust + axum API 服务（默认端口 8000）
-└── frontend/   # React + TypeScript + Vite
+└── frontend/   # React + TypeScript + Vite（bun 管理依赖）
 ```
 
 ## 开发
@@ -25,14 +25,14 @@ cargo run          # http://localhost:8000
 
 ```bash
 cd frontend
-pnpm install
-pnpm dev           # http://localhost:5173
+bun install
+bun dev            # http://localhost:5173
 ```
 
 ## 生产部署
 
 ```bash
-cd frontend && pnpm build        # 产物输出到 frontend/dist
+cd frontend && bun run build    # 产物输出到 frontend/dist
 cd backend && cargo build --release
 # den-server 会自动托管 frontend/dist（SPA fallback），单进程即可服务前后端
 ```
