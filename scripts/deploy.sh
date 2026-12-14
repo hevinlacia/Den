@@ -109,8 +109,9 @@ DID=$(auth -m 30 -H 'Content-Type: application/json' -X POST -d "{\"artifact_id\
 	| python3 -c 'import json,sys; print(json.load(sys.stdin)["deployment_id"])')
 echo "deployment_id=$DID（轮询中…）"
 STATUS=""
-for i in $(seq 1 40); do
-	sleep 4
+# NAS VM 上传/解压实测可到 2.5min+，窗口给足 5min（60×5s）
+for i in $(seq 1 60); do
+	sleep 5
 	STATUS=$(auth -m 10 "$OPS_PANEL_URL/api/deployments/$DID" \
 		| python3 -c 'import json,sys; print(json.load(sys.stdin)["deployment"]["status"])')
 	case "$STATUS" in success|failed|timeout|cancelled) break ;; esac
