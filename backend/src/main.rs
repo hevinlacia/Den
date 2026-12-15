@@ -1,8 +1,9 @@
 mod files;
 mod movies;
 mod photos;
+mod shares;
 
-use axum::{Json, Router, extract::DefaultBodyLimit, routing::{get, post}};
+use axum::{Json, Router, extract::DefaultBodyLimit, routing::{get, post, put}};
 use serde::Serialize;
 use std::path::PathBuf;
 use tower_http::cors::CorsLayer;
@@ -17,6 +18,14 @@ pub struct AppState {
     pub movies_dir: String,
     /// 缩略图磁盘缓存目录（DEN_CACHE_DIR）
     pub cache_dir: PathBuf,
+    /// 远程挂载根目录（相对 data_dir，DEN_MOUNTS_BASE，默认 网络挂载）
+    pub mounts_base: String,
+    /// Samba 托管共享配置（DEN_SMB_SHARES_CONF）
+    pub smb_conf: PathBuf,
+    /// nfs-ganesha 托管导出配置（DEN_NFS_EXPORTS_CONF）
+    pub nfs_conf: PathBuf,
+    /// 远程挂载配置（DEN_REMOTE_MOUNTS_FILE，含 SMB 密码，0600）
+    pub remote_mounts_file: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -61,11 +70,36 @@ async fn main() {
     let cache_dir = std::env::var("DEN_CACHE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| std::env::temp_dir().join("den").join("thumbs"));
+    // 远程挂载根目录（相对 data_dir），拒绝绝对路径与 .. 越界
+    let mut mounts_base = std::env::var("DEN_MOUNTS_BASE").unwrap_or_else(|_| "网络挂载".into());
+    if mounts_base.starts_with('/') || mounts_base.split('/').any(|seg| seg == "..") {
+        warn!("DEN_MOUNTS_BASE 非法（拒绝绝对路径/..）: {mounts_base}，回退默认 网络挂载");
+        mounts_base = "网络挂载".into();
+    }
+    let smb_conf = PathBuf::from(
+        std::env::var("DEN_SMB_SHARES_CONF").unwrap_or_else(|_| "/etc/samba/den-shares.conf".into()),
+    );
+    let nfs_conf = PathBuf::from(
+        std::env::var("DEN_NFS_EXPORTS_CONF")
+            .unwrap_or_else(|_| "/etc/ganesha/den-exports.conf".into()),
+    );
+    let remote_mounts_file = PathBuf::from(
+        std::env::var("DEN_REMOTE_MOUNTS_FILE")
+            .unwrap_or_else(|_| "/etc/den/remote-mounts.json".into()),
+    );
     let state = AppState {
         data_dir,
         movies_dir,
         cache_dir,
+        mounts_base,
+        smb_conf,
+        nfs_conf,
+        remote_mounts_file,
     };
+
+    // 启动时后台重挂远程共享（失败只记日志，不阻塞服务）
+    let automount_state = state.clone();
+    tokio::spawn(async move { shares::mounts::automount(automount_state).await });
 
     // 生产模式下托管前端构建产物（SPA fallback 到 index.html）
     // 部署机用 DEN_STATIC_DIR 指向 dist（构建机路径在部署机不存在）；缺省回退仓内相对路径
@@ -91,6 +125,47 @@ async fn main() {
         .route("/api/movies", get(movies::list))
         .route("/api/photos", get(photos::list))
         .route("/api/photos/thumb", get(photos::thumb))
+        // 设置页：网络共享（SMB/NFS 服务端配置 + 远程挂载）
+        .route(
+            "/api/shares/smb",
+            get(shares::smb::list).post(shares::smb::create),
+        )
+        .route(
+            "/api/shares/smb/users",
+            post(shares::smb::set_user),
+        )
+        .route(
+            "/api/shares/smb/users/{username}",
+            axum::routing::delete(shares::smb::delete_user),
+        )
+        .route(
+            "/api/shares/smb/{name}",
+            put(shares::smb::update).delete(shares::smb::delete),
+        )
+        .route(
+            "/api/shares/nfs",
+            get(shares::nfs::list).post(shares::nfs::create),
+        )
+        .route(
+            "/api/shares/nfs/{name}",
+            put(shares::nfs::update).delete(shares::nfs::delete),
+        )
+        .route(
+            "/api/shares/mounts",
+            get(shares::mounts::list).post(shares::mounts::create),
+        )
+        .route(
+            "/api/shares/mounts/{name}",
+            put(shares::mounts::update).delete(shares::mounts::delete),
+        )
+        .route(
+            "/api/shares/mounts/{name}/mount",
+            post(shares::mounts::mount_one),
+        )
+        .route(
+            "/api/shares/mounts/{name}/unmount",
+            post(shares::mounts::unmount_one),
+        )
         // 上传体上限 2GB（NAS 大文件场景）
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024 * 1024))
         .fallback_service(serve_static)

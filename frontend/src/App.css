@@ -768,3 +768,295 @@ a.file-name {
   min-width: 72px;
   text-align: center;
 }
+
+/* ---- 设置：网络共享 ---- */
+
+.settings {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: 22px;
+  background: linear-gradient(135deg, #7aa2f7, #9ece6a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.settings-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.settings-tab {
+  background: #141922;
+  color: #9aa4b2;
+  border: 1px solid #232a35;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  color: #e6e9ee;
+  border-color: #7aa2f7;
+}
+
+.settings-tab.active {
+  background: #2b3a52;
+  border-color: #7aa2f7;
+  color: #cfe0ff;
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 8px;
+}
+
+.settings-section-title {
+  margin: 0;
+  font-size: 15px;
+  color: #c8d0dc;
+}
+
+.settings-spacer {
+  flex: 1;
+}
+
+.badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #2b3a52;
+  color: #9aa4b2;
+  background: #141922;
+  white-space: nowrap;
+}
+
+.badge.ok {
+  color: #9ece6a;
+  border-color: #2d4424;
+  background: #16210f;
+}
+
+.badge.off {
+  color: #f7768e;
+  border-color: #4a2329;
+  background: #251317;
+}
+
+.badge.warn {
+  color: #e0af68;
+  border-color: #4a3a23;
+  background: #221a0f;
+}
+
+.settings-hint {
+  margin: 0 0 12px;
+  color: #6b7686;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.settings-hint code {
+  color: #9aa4b2;
+  background: #141922;
+  border: 1px solid #232a35;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.settings-notice {
+  margin: 0 0 10px;
+  color: #9ece6a;
+  font-size: 13px;
+}
+
+.settings-banner {
+  margin: 0 0 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.settings-form-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.settings-card {
+  border: 1px solid #1c2330;
+  border-radius: 12px;
+  background: #12161d;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+}
+
+.settings-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e6e9ee;
+  overflow-wrap: anywhere;
+}
+
+.settings-card-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #9aa4b2;
+  overflow-wrap: anywhere;
+}
+
+.settings-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-danger {
+  border-color: #5a2a33;
+  color: #f7768e;
+}
+
+.btn-danger:hover {
+  border-color: #f7768e;
+  color: #ff9cae;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-inline-input {
+  background: #141922;
+  color: #e6e9ee;
+  border: 1px solid #232a35;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  min-width: 180px;
+  flex: 1;
+}
+
+.settings-inline-input:focus {
+  outline: none;
+  border-color: #7aa2f7;
+}
+
+.settings-user-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid #1c2330;
+}
+
+.settings-user-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #1c2330;
+  font-size: 13px;
+  color: #c8d0dc;
+}
+
+.settings-user-row:last-child {
+  border-bottom: none;
+}
+
+.settings-link {
+  color: #7aa2f7;
+  text-decoration: none;
+}
+
+.settings-link:hover {
+  text-decoration: underline;
+}
+
+.settings-modal {
+  width: min(92vw, 480px);
+  max-height: 90vh;
+  overflow: auto;
+  background: #12161d;
+  border: 1px solid #232a35;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.settings-field label {
+  font-size: 12px;
+  color: #9aa4b2;
+}
+
+.settings-field input,
+.settings-field select {
+  width: 100%;
+  box-sizing: border-box;
+  background: #141922;
+  color: #e6e9ee;
+  border: 1px solid #232a35;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.settings-field input:focus,
+.settings-field select:focus {
+  outline: none;
+  border-color: #7aa2f7;
+}
+
+.settings-field input:disabled {
+  opacity: 0.5;
+}
+
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #c8d0dc;
+}
