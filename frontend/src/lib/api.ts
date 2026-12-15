@@ -62,6 +62,38 @@ export const zipUrl = (dir: string) =>
 export const rawPathUrl = (path: string) =>
   `${apiBase}api/files/raw?path=${encodeURIComponent(path)}`
 
+/** 按相对数据目录的完整路径下载 */
+export const downloadPathUrl = (path: string) =>
+  `${apiBase}api/files/download?path=${encodeURIComponent(path)}`
+
+export type Photo = {
+  /** 相对数据目录的完整路径（thumb/raw 直接用） */
+  path: string
+  /** 所在目录（相对扫描根，扫描根下为 ""），分组展示用 */
+  dir: string
+  name: string
+  size: number
+  modified: number
+}
+
+export type PhotosResponse = {
+  /** 扫描根目录（相对数据目录，数据根为 ""） */
+  root: string
+  /** 数据目录名（根分组展示用） */
+  root_name: string
+  truncated: boolean
+  photos: Photo[]
+}
+
+/** 相册递归扫描 */
+export function listPhotos(path = ''): Promise<PhotosResponse> {
+  return getJson<PhotosResponse>(`${apiBase}api/photos?path=${encodeURIComponent(path)}`)
+}
+
+/** 缩略图（JPEG，服务端磁盘缓存；解码失败回退原图） */
+export const thumbUrl = (path: string, size = 400) =>
+  `${apiBase}api/photos/thumb?path=${encodeURIComponent(path)}&size=${size}`
+
 export type Movie = {
   /** 相对数据目录的路径（raw 播放直接用） */
   path: string

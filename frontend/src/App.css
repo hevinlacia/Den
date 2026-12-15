@@ -678,3 +678,93 @@ a.file-name {
   font-size: 12px;
   color: #6b7686;
 }
+
+/* ---- 相册 ---- */
+
+.photos {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.album-count {
+  color: #6b7686;
+  font-weight: 400;
+}
+
+/* CSS columns 瀑布流：列宽自适应 220px 起，卡片不跨列 */
+.gallery {
+  columns: 4 220px;
+  column-gap: 10px;
+}
+
+.photo-cell {
+  display: block;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  break-inside: avoid;
+}
+
+.photo-cell img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  background: #1c2330;
+}
+
+.photo-cell:hover img {
+  outline: 2px solid #7aa2f7;
+}
+
+.lightbox-card {
+  width: min(96vw, 1200px);
+  max-height: 94vh;
+}
+
+.lightbox-img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  max-height: 74vh;
+  object-fit: contain;
+  background: #000;
+}
+
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid #1c2330;
+}
+
+.nav-btn {
+  background: none;
+  border: 1px solid #232a35;
+  color: #9aa4b2;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.nav-btn:hover:not(:disabled) {
+  color: #e6e9ee;
+  border-color: #7aa2f7;
+}
+
+.nav-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lightbox-pos {
+  color: #6b7686;
+  font-size: 13px;
+  min-width: 72px;
+  text-align: center;
+}

@@ -115,6 +115,40 @@ BFS 浅层优先，深度上限 4，跳过隐藏文件，不跟随符号链接�
 
 播放：前端 `<video src=/api/files/raw?path=<movie.path>>`（Range 支持，可拖动进度条）。
 
+## 相册
+
+### GET /api/photos?path=
+
+递归扫描 `path` 子树（缺省数据根）下的照片文件。BFS 层序（浅层优先），深度上限 16，跳过隐藏文件，不跟随符号链接；结果上限 2 万条（`truncated: true`），扫描上限 20 万条目；按（目录，文件名）排序。识别扩展名：jpg/jpeg/png/gif/webp/bmp/tif/tiff/heic/heif/avif。
+
+```json
+{
+  "root": "",
+  "root_name": "nas_data",
+  "truncated": false,
+  "photos": [
+    {
+      "path": "图片/2024/a.jpg",
+      "dir": "2024",
+      "name": "a.jpg",
+      "size": 20480,
+      "modified": 1752829600
+    }
+  ]
+}
+```
+
+`dir` 为照片所在目录相对扫描根的路径（扫描根下为 `""`），前端按其分组展示。
+
+### GET /api/photos/thumb?path=&size=
+
+生成缩略图（JPEG，等比缩到 `size` 框内；默认 400，范围 64–1024）。
+
+- 磁盘缓存：`DEN_CACHE_DIR`（默认 `<系统临时目录>/den/thumbs`），文件名含路径哈希 + mtime + size，原图变更自动失效；首次访问解码，之后直接回缓存
+- EXIF 方向自动矫正（JPEG）；解码在阻塞线程池执行，不阻塞 async worker
+- 扩展名不可解码（heic/heif/avif）或解码失败：回退返回原图 bytes（MIME 按扩展名推断），由浏览器自行决定能否显示
+- 响应头：`Content-Type: image/jpeg`、`Cache-Control: public, max-age=86400`（回退原图时为对应 MIME）
+
 ## 系统
 
 ### GET /api/health

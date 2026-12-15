@@ -227,7 +227,8 @@ fn parse_byte_range(spec: &str, total: u64) -> Option<Option<ByteRange>> {
     }
 }
 
-async fn stream_file(
+/// 读文件并流式回传：attachment=下载响应；inline 支持单段 Range（相册缩略图回退原图也复用）
+pub(crate) async fn stream_file(
     root: &Path,
     rel: &str,
     attachment: bool,

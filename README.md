@@ -52,6 +52,7 @@ scripts/deploy.sh --no-build   # 直接用现有产物打包
 | `DEN_DATA_DIR` | `/mnt/nas_data` | 文件浏览根目录 |
 | `DEN_STATIC_DIR` | `<仓>/frontend/dist` | 前端产物目录（部署机必须显式设，指向 `/opt/den/current/frontend/dist`） |
 | `DEN_MOVIES_DIR` | `影视` | 影视库目录（相对 DEN_DATA_DIR，拒绝绝对路径/..） |
+| `DEN_CACHE_DIR` | `<系统临时目录>/den/thumbs` | 缩略图磁盘缓存目录（数据目录保持只读，重启后按需重建） |
 | `RUST_LOG` | `den_server=debug,tower_http=info` | 日志级别 |
 
 ## 规划
@@ -59,7 +60,7 @@ scripts/deploy.sh --no-build   # 直接用现有产物打包
 - 📁 文件：✅ 目录浏览 / 下载 / 图片预览 / 上传 / 文件夹 zip 打包下载 / 递归搜索 / 新建文件夹 / 重命名 / 删除（只写操作限数据目录内，防路径穿越）
 - 🏠 主页：✅ 桌面式入口（应用图标 + 顶部状态栏，双击打开）
 - 🎬 影视库：✅ v0 库目录扫描（DEN_MOVIES_DIR，BFS 浅层优先）+ Range 在线播放（206 拖动进度条）；后续：元数据刮削、字幕、转码兼容
-- 🖼️ 相册：照片管理、手机端同步
+- 🖼️ 相册：✅ v1 递归照片扫描（目录自动分组）+ 磁盘缓存缩略图（EXIF 方向矫正，解码失败回退原图）+ 瀑布流 + 灯箱浏览（键盘翻页/下载）；后续：EXIF 拍摄时间线、上传、手机端同步
 
 ## API 契约
 
