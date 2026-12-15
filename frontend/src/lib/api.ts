@@ -15,6 +15,14 @@ export type ListResponse = {
   entries: Entry[]
 }
 
+/**
+ * API 前缀：跟随 vite base（本地开发 = /，edge 子路径部署 = /den/）。
+ * fetch 用绝对路径 /api 会绕过部署前缀，必须拼上 base。
+ */
+export const apiBase = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url)
   if (!res.ok) {
@@ -31,7 +39,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export function listFiles(path: string): Promise<ListResponse> {
-  return getJson<ListResponse>(`/api/files?path=${encodeURIComponent(path)}`)
+  return getJson<ListResponse>(`${apiBase}api/files?path=${encodeURIComponent(path)}`)
 }
 
 function entryPath(parent: string, name: string): string {
@@ -40,11 +48,166 @@ function entryPath(parent: string, name: string): string {
 
 /** 文件 inline 访问（图片预览等） */
 export const rawUrl = (parent: string, name: string) =>
-  `/api/files/raw?path=${encodeURIComponent(entryPath(parent, name))}`
+  `${apiBase}api/files/raw?path=${encodeURIComponent(entryPath(parent, name))}`
 
 /** 文件下载 */
 export const downloadUrl = (parent: string, name: string) =>
-  `/api/files/download?path=${encodeURIComponent(entryPath(parent, name))}`
+  `${apiBase}api/files/download?path=${encodeURIComponent(entryPath(parent, name))}`
+
+/** 目录打包 zip 下载 */
+export const zipUrl = (dir: string) =>
+  `${apiBase}api/files/zip?path=${encodeURIComponent(dir)}`
+
+/** 按相对数据目录的完整路径取 inline 资源（影视播放用，支持 Range） */
+export const rawPathUrl = (path: string) =>
+  `${apiBase}api/files/raw?path=${encodeURIComponent(path)}`
+
+/** 按相对数据目录的完整路径下载 */
+export const downloadPathUrl = (path: string) =>
+  `${apiBase}api/files/download?path=${encodeURIComponent(path)}`
+
+export type Photo = {
+  /** 相对数据目录的完整路径（thumb/raw 直接用） */
+  path: string
+  /** 所在目录（相对扫描根，扫描根下为 ""），分组展示用 */
+  dir: string
+  name: string
+  size: number
+  modified: number
+}
+
+export type PhotosResponse = {
+  /** 扫描根目录（相对数据目录，数据根为 ""） */
+  root: string
+  /** 数据目录名（根分组展示用） */
+  root_name: string
+  truncated: boolean
+  photos: Photo[]
+}
+
+/** 相册递归扫描 */
+export function listPhotos(path = ''): Promise<PhotosResponse> {
+  return getJson<PhotosResponse>(`${apiBase}api/photos?path=${encodeURIComponent(path)}`)
+}
+
+/** 缩略图（JPEG，服务端磁盘缓存；解码失败回退原图） */
+export const thumbUrl = (path: string, size = 400) =>
+  `${apiBase}api/photos/thumb?path=${encodeURIComponent(path)}&size=${size}`
+
+export type Movie = {
+  /** 相对数据目录的路径（raw 播放直接用） */
+  path: string
+  /** 相对库根目录的目录（分组展示），库根下为 "" */
+  parent: string
+  name: string
+  size: number
+  modified: number
+}
+
+export type MoviesResponse = {
+  /** 库根目录（相对数据目录，如 "影视"） */
+  root: string
+  truncated: boolean
+  movies: Movie[]
+}
+
+/** 影视库扫描 */
+export function listMovies(): Promise<MoviesResponse> {
+  return getJson<MoviesResponse>(`${apiBase}api/movies`)
+}
+
+export type SearchHit = {
+  /** 命中项所在目录（相对搜索起点的路径，根为 ""） */
+  parent: string
+  name: string
+  kind: 'dir' | 'file'
+  size: number
+  modified: number
+}
+
+export type SearchResponse = {
+  path: string
+  query: string
+  kind: 'all' | 'dir' | 'file'
+  truncated: boolean
+  scanned: number
+  results: SearchHit[]
+}
+
+export type SearchKind = 'all' | 'dir' | 'file'
+
+/** 递归搜索当前目录子树（BFS 浅层优先） */
+export function searchFiles(path: string, q: string, kind: SearchKind = 'all'): Promise<SearchResponse> {
+  return getJson<SearchResponse>(
+    `${apiBase}api/files/search?path=${encodeURIComponent(path)}&q=${encodeURIComponent(q)}&kind=${kind}`,
+  )
+}
+
+async function postJson(url: string, body: unknown): Promise<void> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      const data = await res.json()
+      if (data?.error) message = data.error
+    } catch {
+      /* 非 JSON 响应，保留默认信息 */
+    }
+    throw new Error(message)
+  }
+}
+
+/** 新建文件夹 */
+export const mkdir = (parent: string, name: string) =>
+  postJson(`${apiBase}api/files/mkdir`, { path: parent, name })
+
+/** 同目录内重命名 */
+export const renameEntry = (parent: string, name: string, newName: string) =>
+  postJson(`${apiBase}api/files/rename`, { path: parent, name, new_name: newName })
+
+/** 删除文件/目录（目录递归删除） */
+export const deleteEntry = (parent: string, name: string) =>
+  postJson(`${apiBase}api/files/delete`, { path: parent, name })
+
+/**
+ * 上传多个文件到指定目录（XHR 以支持进度回调）。
+ * 服务端同名覆盖；成功后调用方需刷新列表。
+ */
+export function uploadFiles(
+  parent: string,
+  files: File[],
+  onProgress?: (pct: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData()
+    for (const f of files) form.append('files', f, f.name)
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${apiBase}api/files/upload?path=${encodeURIComponent(parent)}`)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100))
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve()
+        return
+      }
+      let message = `HTTP ${xhr.status}`
+      try {
+        const data = JSON.parse(xhr.responseText)
+        if (data?.error) message = data.error
+      } catch {
+        /* 非 JSON 响应 */
+      }
+      reject(new Error(message))
+    }
+    xhr.onerror = () => reject(new Error('网络错误'))
+    xhr.send(form)
+  })
+}
 
 export function formatSize(size: number): string {
   if (size < 1024) return `${size} B`

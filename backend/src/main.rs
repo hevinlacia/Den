@@ -1,16 +1,22 @@
 mod files;
+mod movies;
+mod photos;
 
-use axum::{Json, Router, routing::get};
+use axum::{Json, Router, extract::DefaultBodyLimit, routing::{get, post}};
 use serde::Serialize;
 use std::path::PathBuf;
 use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
-use tracing::info;
+use tracing::{info, warn};
 
 #[derive(Clone)]
 pub struct AppState {
     /// 文件浏览根目录（DEN_DATA_DIR）
     pub data_dir: PathBuf,
+    /// 影视库目录（相对 data_dir，DEN_MOVIES_DIR）
+    pub movies_dir: String,
+    /// 缩略图磁盘缓存目录（DEN_CACHE_DIR）
+    pub cache_dir: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -40,16 +46,34 @@ async fn main() {
     let data_dir =
         PathBuf::from(std::env::var("DEN_DATA_DIR").unwrap_or_else(|_| "/mnt/nas_data".into()));
     if !data_dir.is_dir() {
-        tracing::warn!(
+        warn!(
             "DEN_DATA_DIR 不存在或不是目录: {}（文件接口将返回 404）",
             data_dir.display()
         );
     }
-    let state = AppState { data_dir };
+    // 影视库目录（相对 data_dir），拒绝绝对路径与 .. 越界
+    let mut movies_dir = std::env::var("DEN_MOVIES_DIR").unwrap_or_else(|_| "影视".into());
+    if movies_dir.starts_with('/') || movies_dir.split('/').any(|seg| seg == "..") {
+        warn!("DEN_MOVIES_DIR 非法（拒绝绝对路径/..）: {movies_dir}，回退默认 影视");
+        movies_dir = "影视".into();
+    }
+    // 缩略图缓存目录：默认系统临时目录（数据目录保持只读契约，重启后按需重建）
+    let cache_dir = std::env::var("DEN_CACHE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir().join("den").join("thumbs"));
+    let state = AppState {
+        data_dir,
+        movies_dir,
+        cache_dir,
+    };
 
     // 生产模式下托管前端构建产物（SPA fallback 到 index.html）
-    let static_dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
+    // 部署机用 DEN_STATIC_DIR 指向 dist（构建机路径在部署机不存在）；缺省回退仓内相对路径
+    let static_dir = std::env::var("DEN_STATIC_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist")
+        });
     let serve_static = ServeDir::new(&static_dir)
         .not_found_service(ServeFile::new(static_dir.join("index.html")));
 
@@ -58,6 +82,17 @@ async fn main() {
         .route("/api/files", get(files::list))
         .route("/api/files/raw", get(files::raw))
         .route("/api/files/download", get(files::download))
+        .route("/api/files/upload", post(files::upload))
+        .route("/api/files/zip", get(files::zip_dir))
+        .route("/api/files/search", get(files::search))
+        .route("/api/files/mkdir", post(files::mkdir))
+        .route("/api/files/rename", post(files::rename))
+        .route("/api/files/delete", post(files::delete))
+        .route("/api/movies", get(movies::list))
+        .route("/api/photos", get(photos::list))
+        .route("/api/photos/thumb", get(photos::thumb))
+        // 上传体上限 2GB（NAS 大文件场景）
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024 * 1024))
         .fallback_service(serve_static)
         .layer(CorsLayer::permissive())
         .with_state(state);
