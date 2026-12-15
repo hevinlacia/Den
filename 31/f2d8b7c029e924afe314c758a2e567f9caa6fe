@@ -1,0 +1,43 @@
+backend/src/shares/mod.rs
+  b0dd9b2c776291b5 1-239
+backend/src/shares/mounts.rs
+  b0dd9b2c776291b5 1-532
+backend/src/shares/nfs.rs
+  b0dd9b2c776291b5 1-521
+frontend/src/pages/Home.tsx
+  b0dd9b2c776291b5 23
+backend/src/main.rs
+  b0dd9b2c776291b5 4,6,21-28,73-89,94-97,100-103,128-168
+frontend/src/pages/Settings.tsx
+  b0dd9b2c776291b5 1-776
+docs/api.md
+  b0dd9b2c776291b5 152-285
+frontend/src/App.tsx
+  b0dd9b2c776291b5 6,15
+README.md
+  b0dd9b2c776291b5 47-57,67-70,79
+frontend/src/lib/api.ts
+  b0dd9b2c776291b5 119-260
+backend/src/shares/smb.rs
+  b0dd9b2c776291b5 1-595
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.4",
+  "base_commit_sha": "31f2d8b7c029e924afe314c758a2e567f9caa6fe",
+  "prompts": {
+    "b0dd9b2c776291b5": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a27753-624d-7072-8264-2d88fddddf8f",
+        "model": "medium-model-auto"
+      },
+      "human_author": "hevinlacia <hevinlacia@gmail.com>",
+      "messages": [],
+      "total_additions": 3051,
+      "total_deletions": 18,
+      "accepted_lines": 3034,
+      "overriden_lines": 0
+    }
+  }
+}
