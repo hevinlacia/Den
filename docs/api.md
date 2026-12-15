@@ -149,6 +149,140 @@ BFS 浅层优先，深度上限 4，跳过隐藏文件，不跟随符号链接�
 - 扩展名不可解码（heic/heif/avif）或解码失败：回退返回原图 bytes（MIME 按扩展名推断），由浏览器自行决定能否显示
 - 响应头：`Content-Type: image/jpeg`、`Cache-Control: public, max-age=86400`（回退原图时为对应 MIME）
 
+## 网络共享（设置页）
+
+设置页 `/settings` 的数据面。Den 以 root 运行，写操作会直接改系统配置并 reload 对应服务。
+
+- SMB：生成 Samba include 配置 `DEN_SMB_SHARES_CONF`（默认 `/etc/samba/den-shares.conf`），写前用 `testparm` 校验，失败回滚；成功后 `systemctl reload smbd`。共享路径只允许 `DEN_DATA_DIR` 内已存在目录。
+- NFS：生成 nfs-ganesha include 配置 `DEN_NFS_EXPORTS_CONF`（默认 `/etc/ganesha/den-exports.conf`），成功后 `systemctl reload nfs-ganesha`。导出名即 NFSv4 pseudo 路径 `/<name>`。
+- 远程挂载：配置存 `DEN_REMOTE_MOUNTS_FILE`（默认 `/etc/den/remote-mounts.json`，0600，含 SMB 密码，接口不回传密码）；挂载点 `<DEN_DATA_DIR>/<DEN_MOUNTS_BASE>/<name>`（默认 `网络挂载/<name>`），挂载内容直接出现在文件接口中；Den 启动时后台自动重挂。
+
+错误响应沿用 `{ "error": "中文提示" }`；新增状态：403 非法路径、502 外部命令（mount/systemctl）失败、502 也可能表示「配置已保存但挂载失败」。
+
+### GET /api/shares/smb
+
+返回 Samba 服务状态、托管共享列表与 SMB 用户列表（不返回密码）。
+
+```json
+{
+  "services": { "smbd": "active", "nmbd": "active" },
+  "shares": [
+    {
+      "name": "nas_data",
+      "path": "",
+      "read_only": false,
+      "guest_ok": false,
+      "valid_users": ["nas"],
+      "comment": ""
+    }
+  ],
+  "users": [{ "name": "nas", "unix": true }]
+}
+```
+
+`path` 相对数据目录，`""` 表示数据根目录；`unix` 表示是否存在本地 Unix 账号。
+
+### POST /api/shares/smb
+
+Body：`{ name, path, read_only, guest_ok, valid_users: string[], comment }` → 201 `SmbShare`；重名 409。
+共享名校验：字母数字开头、仅 `._-`、≤32、不能是 `global/homes/printers`。
+
+### PUT /api/shares/smb/{name}
+
+Body 同 POST（`name` 忽略），更新指定共享 → 200 `SmbShare`；不存在 404。
+
+### DELETE /api/shares/smb/{name}
+
+删除共享 → 204；不存在 404。
+
+### POST /api/shares/smb/users
+
+Body：`{ "username": "bob", "password": "secret123" }` → 204。
+用户名为小写字母/数字/`_`/`-`（≤32）；密码 6–128 字符。本地无该账号时自动 `useradd`（nologin）；通过 `smbpasswd` 新增或修改密码；系统账号（UID < 1000）拒绝。
+
+### DELETE /api/shares/smb/users/{username}
+
+删除 SMB 账号（并尝试删除对应本地账号）→ 204；仍被共享 `valid_users` 引用时 409。
+
+### GET /api/shares/nfs
+
+```json
+{
+  "services": { "nfs_ganesha": "active", "rpcbind": "active" },
+  "exports": [
+    {
+      "id": 1,
+      "name": "nas_data",
+      "path": "",
+      "clients": "192.168.6.0/24",
+      "read_only": false,
+      "root_squash": true
+    }
+  ]
+}
+```
+
+`name` 即 NFSv4 pseudo 路径 `/<name>`；`clients` 逗号分隔，支持 `*` / IPv4 / IPv6 / CIDR。
+
+### POST /api/shares/nfs
+
+Body：`{ name, path, clients, read_only, root_squash }` → 201 `NfsExport`；重名 409。`root_squash` 缺省 `true`。
+
+### PUT /api/shares/nfs/{name}
+
+Body 同 POST（`name` 忽略）→ 200 `NfsExport`；不存在 404。
+
+### DELETE /api/shares/nfs/{name}
+
+→ 204；不存在 404。
+
+### GET /api/shares/mounts
+
+```json
+{
+  "base": "网络挂载",
+  "mounts": [
+    {
+      "name": "office_nas",
+      "protocol": "smb",
+      "host": "192.168.6.10",
+      "remote_path": "share",
+      "username": "user",
+      "has_password": true,
+      "read_only": false,
+      "mounted": true,
+      "mount_point": "网络挂载/office_nas"
+    }
+  ]
+}
+```
+
+`protocol` 仅 `smb` / `nfs`；`mount_point` 可直接传给文件接口 `path`。
+
+### POST /api/shares/mounts
+
+Body：`{ name, protocol, host, remote_path, username?, password?, read_only }`。
+- SMB：`remote_path` 为共享名（不含 `/`）；`username` 留空为访客挂载；密码写入 `0600` 凭据文件后由 `mount.cifs` 使用，不出现在命令行。
+- NFS：`remote_path` 为导出路径（以 `/` 开头，如 `/nas_data`）；忽略用户名/密码。
+
+保存配置后立即挂载：成功 201 `MountInfo`；挂载失败 502（配置已保存，`error` 说明原因）。重名 409。
+
+### PUT /api/shares/mounts/{name}
+
+Body 同 POST（`name` 忽略；`password` 省略表示保留原密码）；先卸载旧挂载再保存并重挂 → 200 `MountInfo`；卸载被占用 409。
+
+### DELETE /api/shares/mounts/{name}
+
+先卸载再删除配置/凭据文件/空挂载点 → 204。
+
+### POST /api/shares/mounts/{name}/mount
+
+重新挂载 → 200 `MountInfo`；失败 502。
+
+### POST /api/shares/mounts/{name}/unmount
+
+卸载 → 204；被占用 409。
+
 ## 系统
 
 ### GET /api/health

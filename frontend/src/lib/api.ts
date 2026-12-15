@@ -116,6 +116,148 @@ export function listMovies(): Promise<MoviesResponse> {
   return getJson<MoviesResponse>(`${apiBase}api/movies`)
 }
 
+async function apiJson<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      const data = await res.json()
+      if (data?.error) message = data.error
+    } catch {
+      /* 非 JSON 响应，保留默认信息 */
+    }
+    throw new Error(message)
+  }
+  if (res.status === 204) return undefined as T
+  return res.json()
+}
+
+/* ---- 设置：网络共享 ---- */
+
+export type SmbShare = {
+  name: string
+  /** 相对数据目录的路径，"" = 数据根目录 */
+  path: string
+  read_only: boolean
+  guest_ok: boolean
+  valid_users: string[]
+  comment: string
+}
+
+export type SmbShareInput = {
+  name?: string
+  path: string
+  read_only: boolean
+  guest_ok: boolean
+  valid_users: string[]
+  comment: string
+}
+
+export type SmbUser = { name: string; unix: boolean }
+
+export type SmbListResponse = {
+  services: { smbd: string; nmbd: string }
+  shares: SmbShare[]
+  users: SmbUser[]
+}
+
+export const listSmbShares = () => apiJson<SmbListResponse>(`${apiBase}api/shares/smb`)
+
+export const createSmbShare = (input: SmbShareInput) =>
+  apiJson<SmbShare>(`${apiBase}api/shares/smb`, 'POST', input)
+
+export const updateSmbShare = (name: string, input: SmbShareInput) =>
+  apiJson<SmbShare>(`${apiBase}api/shares/smb/${encodeURIComponent(name)}`, 'PUT', input)
+
+export const deleteSmbShare = (name: string) =>
+  apiJson<void>(`${apiBase}api/shares/smb/${encodeURIComponent(name)}`, 'DELETE')
+
+export const setSmbUser = (username: string, password: string) =>
+  apiJson<void>(`${apiBase}api/shares/smb/users`, 'POST', { username, password })
+
+export const deleteSmbUser = (username: string) =>
+  apiJson<void>(`${apiBase}api/shares/smb/users/${encodeURIComponent(username)}`, 'DELETE')
+
+export type NfsExport = {
+  id: number
+  name: string
+  path: string
+  /** 允许客户端，逗号分隔：* / IP / CIDR */
+  clients: string
+  read_only: boolean
+  root_squash: boolean
+}
+
+export type NfsExportInput = {
+  name?: string
+  path: string
+  clients: string
+  read_only: boolean
+  root_squash: boolean
+}
+
+export type NfsListResponse = {
+  services: { nfs_ganesha: string; rpcbind: string }
+  exports: NfsExport[]
+}
+
+export const listNfsExports = () => apiJson<NfsListResponse>(`${apiBase}api/shares/nfs`)
+
+export const createNfsExport = (input: NfsExportInput) =>
+  apiJson<NfsExport>(`${apiBase}api/shares/nfs`, 'POST', input)
+
+export const updateNfsExport = (name: string, input: NfsExportInput) =>
+  apiJson<NfsExport>(`${apiBase}api/shares/nfs/${encodeURIComponent(name)}`, 'PUT', input)
+
+export const deleteNfsExport = (name: string) =>
+  apiJson<void>(`${apiBase}api/shares/nfs/${encodeURIComponent(name)}`, 'DELETE')
+
+export type RemoteMount = {
+  name: string
+  protocol: 'smb' | 'nfs'
+  host: string
+  remote_path: string
+  username: string
+  has_password: boolean
+  read_only: boolean
+  mounted: boolean
+  /** 相对数据目录的挂载点路径（文件页可访问） */
+  mount_point: string
+}
+
+export type MountsResponse = { base: string; mounts: RemoteMount[] }
+
+export type RemoteMountInput = {
+  name?: string
+  protocol: 'smb' | 'nfs'
+  host: string
+  remote_path: string
+  username?: string
+  password?: string
+  read_only: boolean
+}
+
+export const listMounts = () => apiJson<MountsResponse>(`${apiBase}api/shares/mounts`)
+
+export const createMount = (input: RemoteMountInput) =>
+  apiJson<RemoteMount>(`${apiBase}api/shares/mounts`, 'POST', input)
+
+export const updateMount = (name: string, input: RemoteMountInput) =>
+  apiJson<RemoteMount>(`${apiBase}api/shares/mounts/${encodeURIComponent(name)}`, 'PUT', input)
+
+export const deleteMount = (name: string) =>
+  apiJson<void>(`${apiBase}api/shares/mounts/${encodeURIComponent(name)}`, 'DELETE')
+
+export const mountOne = (name: string) =>
+  apiJson<RemoteMount>(`${apiBase}api/shares/mounts/${encodeURIComponent(name)}/mount`, 'POST')
+
+export const unmountOne = (name: string) =>
+  apiJson<void>(`${apiBase}api/shares/mounts/${encodeURIComponent(name)}/unmount`, 'POST')
+
 export type SearchHit = {
   /** 命中项所在目录（相对搜索起点的路径，根为 ""） */
   parent: string

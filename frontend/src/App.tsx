@@ -3,6 +3,7 @@ import Files from './pages/Files'
 import Home from './pages/Home'
 import Movies from './pages/Movies'
 import Photos from './pages/Photos'
+import Settings from './pages/Settings'
 
 function App() {
   return (
@@ -11,6 +12,7 @@ function App() {
       <Route path="/files" element={<Files />} />
       <Route path="/movies" element={<Movies />} />
       <Route path="/photos" element={<Photos />} />
+      <Route path="/settings" element={<Settings />} />
     </Routes>
   )
 }
