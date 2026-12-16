@@ -1,0 +1,33 @@
+README.md
+  b0dd9b2c776291b5 49,52-53,75
+backend/src/shares/mod.rs
+  b0dd9b2c776291b5 1,78
+backend/src/main.rs
+  b0dd9b2c776291b5 121
+frontend/src/pages/Home.tsx
+  b0dd9b2c776291b5 23
+frontend/src/pages/Settings.tsx
+  b0dd9b2c776291b5 25,81-82,287
+docs/api.md
+  b0dd9b2c776291b5 157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.4",
+  "base_commit_sha": "8ecfd9fc2a06206652ba70c398a976b2312bd8c5",
+  "prompts": {
+    "b0dd9b2c776291b5": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a27753-624d-7072-8264-2d88fddddf8f",
+        "model": "medium-model-auto"
+      },
+      "human_author": "hevinlacia <hevinlacia@gmail.com>",
+      "messages": [],
+      "total_additions": 13,
+      "total_deletions": 279,
+      "accepted_lines": 13,
+      "overriden_lines": 0
+    }
+  }
+}
