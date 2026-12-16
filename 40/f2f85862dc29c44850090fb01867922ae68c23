@@ -1,0 +1,25 @@
+frontend/src/pages/Settings.tsx
+  b0dd9b2c776291b5 349,357,558,567
+backend/src/shares/mounts.rs
+  b0dd9b2c776291b5 400-405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.4",
+  "base_commit_sha": "40f2f85862dc29c44850090fb01867922ae68c23",
+  "prompts": {
+    "b0dd9b2c776291b5": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a27753-624d-7072-8264-2d88fddddf8f",
+        "model": "medium-model-auto"
+      },
+      "human_author": "hevinlacia <hevinlacia@gmail.com>",
+      "messages": [],
+      "total_additions": 10,
+      "total_deletions": 0,
+      "accepted_lines": 10,
+      "overriden_lines": 0
+    }
+  }
+}
