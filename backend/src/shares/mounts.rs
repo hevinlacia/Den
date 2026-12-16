@@ -397,6 +397,12 @@ pub async fn delete(
     if let Ok(mp) = mount_point(&s, &name) {
         let _ = tokio::fs::remove_dir(&mp).await;
     }
+    // 最后一个远程挂载删除后，顺手清理空的挂载根目录
+    if mounts.is_empty()
+        && let Ok(base) = data_root(&s)
+    {
+        let _ = tokio::fs::remove_dir(base.join(&s.mounts_base)).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

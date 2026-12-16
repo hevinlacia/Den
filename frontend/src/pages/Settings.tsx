@@ -346,6 +346,7 @@ function Settings() {
               <input
                 className="settings-inline-input"
                 placeholder="用户名（小写字母/数字/_/-）"
+                autoComplete="off"
                 value={userName}
                 onChange={(e) => setUserName(e.target.value)}
               />
@@ -353,6 +354,7 @@ function Settings() {
                 className="settings-inline-input"
                 type="password"
                 placeholder="密码（≥6 位）"
+                autoComplete="new-password"
                 value={userPass}
                 onChange={(e) => setUserPass(e.target.value)}
                 onKeyDown={(e) => {
@@ -553,6 +555,7 @@ function Settings() {
                   <label>用户名（留空 = 访客挂载）</label>
                   <input
                     value={mountForm.username}
+                    autoComplete="off"
                     placeholder="如 nas"
                     onChange={(e) => setMountForm({ ...mountForm, username: e.target.value })}
                   />
@@ -561,6 +564,7 @@ function Settings() {
                   <label>密码</label>
                   <input
                     type="password"
+                    autoComplete="new-password"
                     value={mountForm.password}
                     placeholder={
                       mountForm.original && mountForm.has_password ? '留空保持不变' : '可留空'
