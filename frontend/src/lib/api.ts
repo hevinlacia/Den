@@ -182,40 +182,6 @@ export const setSmbUser = (username: string, password: string) =>
 export const deleteSmbUser = (username: string) =>
   apiJson<void>(`${apiBase}api/shares/smb/users/${encodeURIComponent(username)}`, 'DELETE')
 
-export type NfsExport = {
-  id: number
-  name: string
-  path: string
-  /** 允许客户端，逗号分隔：* / IP / CIDR */
-  clients: string
-  read_only: boolean
-  root_squash: boolean
-}
-
-export type NfsExportInput = {
-  name?: string
-  path: string
-  clients: string
-  read_only: boolean
-  root_squash: boolean
-}
-
-export type NfsListResponse = {
-  services: { nfs_ganesha: string; rpcbind: string }
-  exports: NfsExport[]
-}
-
-export const listNfsExports = () => apiJson<NfsListResponse>(`${apiBase}api/shares/nfs`)
-
-export const createNfsExport = (input: NfsExportInput) =>
-  apiJson<NfsExport>(`${apiBase}api/shares/nfs`, 'POST', input)
-
-export const updateNfsExport = (name: string, input: NfsExportInput) =>
-  apiJson<NfsExport>(`${apiBase}api/shares/nfs/${encodeURIComponent(name)}`, 'PUT', input)
-
-export const deleteNfsExport = (name: string) =>
-  apiJson<void>(`${apiBase}api/shares/nfs/${encodeURIComponent(name)}`, 'DELETE')
-
 export type RemoteMount = {
   name: string
   protocol: 'smb' | 'nfs'

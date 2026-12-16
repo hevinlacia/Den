@@ -1,6 +1,5 @@
-//! 网络共享设置：SMB 共享/用户、NFS 导出（nfs-ganesha）、远程 SMB/NFS 挂载
+//! 网络共享设置：SMB 共享/用户、远程 SMB/NFS 挂载
 pub mod mounts;
-pub mod nfs;
 pub mod smb;
 
 use axum::{
@@ -76,7 +75,7 @@ pub(crate) fn validate_slug(name: &str, what: &str) -> Result<(), ShareError> {
 
 static WRITE_LOCK: std::sync::OnceLock<Mutex<()>> = std::sync::OnceLock::new();
 
-/// 配置写操作串行化（SMB/NFS/远程挂载共用，避免并发改写配置文件）。
+/// 配置写操作串行化（SMB/远程挂载共用，避免并发改写配置文件）。
 pub(crate) fn write_lock() -> &'static Mutex<()> {
     WRITE_LOCK.get_or_init(|| Mutex::new(()))
 }

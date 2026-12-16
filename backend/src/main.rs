@@ -22,8 +22,6 @@ pub struct AppState {
     pub mounts_base: String,
     /// Samba 托管共享配置（DEN_SMB_SHARES_CONF）
     pub smb_conf: PathBuf,
-    /// nfs-ganesha 托管导出配置（DEN_NFS_EXPORTS_CONF）
-    pub nfs_conf: PathBuf,
     /// 远程挂载配置（DEN_REMOTE_MOUNTS_FILE，含 SMB 密码，0600）
     pub remote_mounts_file: PathBuf,
 }
@@ -79,10 +77,6 @@ async fn main() {
     let smb_conf = PathBuf::from(
         std::env::var("DEN_SMB_SHARES_CONF").unwrap_or_else(|_| "/etc/samba/den-shares.conf".into()),
     );
-    let nfs_conf = PathBuf::from(
-        std::env::var("DEN_NFS_EXPORTS_CONF")
-            .unwrap_or_else(|_| "/etc/ganesha/den-exports.conf".into()),
-    );
     let remote_mounts_file = PathBuf::from(
         std::env::var("DEN_REMOTE_MOUNTS_FILE")
             .unwrap_or_else(|_| "/etc/den/remote-mounts.json".into()),
@@ -93,7 +87,6 @@ async fn main() {
         cache_dir,
         mounts_base,
         smb_conf,
-        nfs_conf,
         remote_mounts_file,
     };
 
@@ -125,7 +118,7 @@ async fn main() {
         .route("/api/movies", get(movies::list))
         .route("/api/photos", get(photos::list))
         .route("/api/photos/thumb", get(photos::thumb))
-        // 设置页：网络共享（SMB/NFS 服务端配置 + 远程挂载）
+        // 设置页：网络共享（SMB 共享/用户 + 远程挂载）
         .route(
             "/api/shares/smb",
             get(shares::smb::list).post(shares::smb::create),
@@ -141,14 +134,6 @@ async fn main() {
         .route(
             "/api/shares/smb/{name}",
             put(shares::smb::update).delete(shares::smb::delete),
-        )
-        .route(
-            "/api/shares/nfs",
-            get(shares::nfs::list).post(shares::nfs::create),
-        )
-        .route(
-            "/api/shares/nfs/{name}",
-            put(shares::nfs::update).delete(shares::nfs::delete),
         )
         .route(
             "/api/shares/mounts",

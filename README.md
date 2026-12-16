@@ -46,14 +46,11 @@ scripts/deploy.sh --no-build   # 直接用现有产物打包
 
 ### 目标机一次性准备（网络共享设置）
 
-设置页会直接管理 Samba / nfs-ganesha / 远程挂载，新部署机需要预先做好：
+设置页会直接管理 Samba 共享与远程挂载，新部署机需要预先做好：
 
 - Samba：在 `/etc/samba/smb.conf` 的 `[global]` 加 `include = /etc/samba/den-shares.conf`；原有自定义共享可先迁到该文件。
-- NFS：`apt install nfs-ganesha nfs-ganesha-vfs rpcbind cifs-utils`；`/etc/ganesha/ganesha.conf` 写入
-  `NFS_CORE_PARAM { mount_path_pseudo = true; Enable_UDP = false; }` 和 `%include "/etc/ganesha/den-exports.conf"`。
-- LXC 容器（本机 112）：`features: mount=nfs;nfs4;cifs`；自定义 seccomp profile 去掉 `open_by_handle_at errno 1`
-  （nfs-ganesha VFS FSAL 需要 `open_by_handle_at`，否则挂载后读目录报 I/O error）。
-- Den 以 root 运行；后端远程挂载命令会带 `LIBMOUNT_FORCE_MOUNT2=always` 规避新 mount API 的 AppArmor move 限制。
+- 远程挂载：容器装 `cifs-utils nfs-common rpcbind`；LXC 容器（本机 112）需要 `features: mount=nfs;nfs4;cifs`（允许挂载 nfs/cifs），后端挂载命令带 `LIBMOUNT_FORCE_MOUNT2=always` 规避新 mount API 的 AppArmor move 限制。
+- NFS 服务端导出暂缓：ZFS `acltype=nfsv4` 与 nfs-ganesha VFS FSAL 内置 POSIX ACL 不兼容（libacl 报 EOPNOTSUPP → NFS4ERR_NOTSUPP），当前仅保留 NFS 客户端远程挂载。
 
 ## 环境变量
 
@@ -66,7 +63,6 @@ scripts/deploy.sh --no-build   # 直接用现有产物打包
 | `DEN_CACHE_DIR` | `<系统临时目录>/den/thumbs` | 缩略图磁盘缓存目录（数据目录保持只读，重启后按需重建） |
 | `DEN_MOUNTS_BASE` | `网络挂载` | 远程挂载根目录（相对 DEN_DATA_DIR，拒绝绝对路径/..） |
 | `DEN_SMB_SHARES_CONF` | `/etc/samba/den-shares.conf` | Samba 托管共享配置（主 smb.conf 用 include 引入） |
-| `DEN_NFS_EXPORTS_CONF` | `/etc/ganesha/den-exports.conf` | nfs-ganesha 托管导出配置（ganesha.conf 用 %include 引入） |
 | `DEN_REMOTE_MOUNTS_FILE` | `/etc/den/remote-mounts.json` | 远程挂载配置（含 SMB 密码，0600） |
 | `RUST_LOG` | `den_server=debug,tower_http=info` | 日志级别 |
 
@@ -76,7 +72,7 @@ scripts/deploy.sh --no-build   # 直接用现有产物打包
 - 🏠 主页：✅ 桌面式入口（应用图标 + 顶部状态栏，双击打开）
 - 🎬 影视库：✅ v0 库目录扫描（DEN_MOVIES_DIR，BFS 浅层优先）+ Range 在线播放（206 拖动进度条）；后续：元数据刮削、字幕、转码兼容
 - 🖼️ 相册：✅ v1 递归照片扫描（目录自动分组）+ 磁盘缓存缩略图（EXIF 方向矫正，解码失败回退原图）+ 瀑布流 + 灯箱浏览（键盘翻页/下载）；后续：EXIF 拍摄时间线、上传、手机端同步
-- ⚙️ 设置：✅ 网络共享管理（SMB 共享/用户管理、NFS 导出 + nfs-ganesha、远程 SMB/NFS 挂载到「文件」）
+- ⚙️ 设置：✅ SMB 共享/用户管理 + 远程 SMB/NFS 挂载到「文件」（NFS 服务端导出暂缓：ZFS nfsv4 ACL 与 nfs-ganesha POSIX ACL 不兼容）
 
 ## API 契约
 

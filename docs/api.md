@@ -154,8 +154,7 @@ BFS 浅层优先，深度上限 4，跳过隐藏文件，不跟随符号链接�
 设置页 `/settings` 的数据面。Den 以 root 运行，写操作会直接改系统配置并 reload 对应服务。
 
 - SMB：生成 Samba include 配置 `DEN_SMB_SHARES_CONF`（默认 `/etc/samba/den-shares.conf`），写前用 `testparm` 校验，失败回滚；成功后 `systemctl reload smbd`。共享路径只允许 `DEN_DATA_DIR` 内已存在目录。
-- NFS：生成 nfs-ganesha include 配置 `DEN_NFS_EXPORTS_CONF`（默认 `/etc/ganesha/den-exports.conf`），成功后 `systemctl reload nfs-ganesha`。导出名即 NFSv4 pseudo 路径 `/<name>`。
-- 远程挂载：配置存 `DEN_REMOTE_MOUNTS_FILE`（默认 `/etc/den/remote-mounts.json`，0600，含 SMB 密码，接口不回传密码）；挂载点 `<DEN_DATA_DIR>/<DEN_MOUNTS_BASE>/<name>`（默认 `网络挂载/<name>`），挂载内容直接出现在文件接口中；Den 启动时后台自动重挂。
+- 远程挂载：配置存 `DEN_REMOTE_MOUNTS_FILE`（默认 `/etc/den/remote-mounts.json`，0600，含 SMB 密码，接口不回传密码）；挂载点 `<DEN_DATA_DIR>/<DEN_MOUNTS_BASE>/<name>`（默认 `网络挂载/<name>`），挂载内容直接出现在文件接口中；Den 启动时后台自动重挂。协议支持 `smb` 与 `nfs`（客户端挂载；NFS 服务端导出暂缓）。
 
 错误响应沿用 `{ "error": "中文提示" }`；新增状态：403 非法路径、502 外部命令（mount/systemctl）失败、502 也可能表示「配置已保存但挂载失败」。
 
@@ -203,38 +202,6 @@ Body：`{ "username": "bob", "password": "secret123" }` → 204。
 ### DELETE /api/shares/smb/users/{username}
 
 删除 SMB 账号（并尝试删除对应本地账号）→ 204；仍被共享 `valid_users` 引用时 409。
-
-### GET /api/shares/nfs
-
-```json
-{
-  "services": { "nfs_ganesha": "active", "rpcbind": "active" },
-  "exports": [
-    {
-      "id": 1,
-      "name": "nas_data",
-      "path": "",
-      "clients": "192.168.6.0/24",
-      "read_only": false,
-      "root_squash": true
-    }
-  ]
-}
-```
-
-`name` 即 NFSv4 pseudo 路径 `/<name>`；`clients` 逗号分隔，支持 `*` / IPv4 / IPv6 / CIDR。
-
-### POST /api/shares/nfs
-
-Body：`{ name, path, clients, read_only, root_squash }` → 201 `NfsExport`；重名 409。`root_squash` 缺省 `true`。
-
-### PUT /api/shares/nfs/{name}
-
-Body 同 POST（`name` 忽略）→ 200 `NfsExport`；不存在 404。
-
-### DELETE /api/shares/nfs/{name}
-
-→ 204；不存在 404。
 
 ### GET /api/shares/mounts
 

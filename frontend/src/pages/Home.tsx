@@ -20,7 +20,7 @@ const APPS: AppDef[] = [
   { id: 'files', icon: '📁', name: '文件', desc: '浏览 NAS 数据', ready: true, path: '/files', tone: 'linear-gradient(135deg, #f7d774, #e8a33d)' },
   { id: 'movies', icon: '🎬', name: '影视', desc: '在线播放', ready: true, path: '/movies', tone: 'linear-gradient(135deg, #6f7dd6, #48509e)' },
   { id: 'photos', icon: '🖼️', name: '相册', desc: '浏览 NAS 照片', ready: true, path: '/photos', tone: 'linear-gradient(135deg, #64b5f6, #3d7dd6)' },
-  { id: 'settings', icon: '⚙️', name: '设置', desc: '网络共享与挂载', ready: true, path: '/settings', tone: 'linear-gradient(135deg, #9aa4b2, #4a5568)' },
+  { id: 'settings', icon: '⚙️', name: '设置', desc: 'SMB 与远程挂载', ready: true, path: '/settings', tone: 'linear-gradient(135deg, #9aa4b2, #4a5568)' },
 ]
 
 function Home() {

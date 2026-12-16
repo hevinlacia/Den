@@ -2,34 +2,27 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   type MountsResponse,
-  type NfsExport,
-  type NfsExportInput,
-  type NfsListResponse,
   type RemoteMount,
   type RemoteMountInput,
   type SmbListResponse,
   type SmbShare,
   type SmbShareInput,
   createMount,
-  createNfsExport,
   createSmbShare,
   deleteMount,
-  deleteNfsExport,
   deleteSmbShare,
   deleteSmbUser,
   listMounts,
-  listNfsExports,
   listSmbShares,
   mountOne,
   setSmbUser,
   unmountOne,
   updateMount,
-  updateNfsExport,
   updateSmbShare,
 } from '../lib/api'
 import '../App.css'
 
-type Tab = 'smb' | 'nfs' | 'mounts'
+type Tab = 'smb' | 'mounts'
 
 type SmbForm = {
   original: string | null
@@ -39,15 +32,6 @@ type SmbForm = {
   guest_ok: boolean
   valid_users: string
   comment: string
-}
-
-type NfsForm = {
-  original: string | null
-  name: string
-  path: string
-  clients: string
-  read_only: boolean
-  root_squash: boolean
 }
 
 type MountForm = {
@@ -81,7 +65,6 @@ function splitUsers(text: string): string[] {
 function Settings() {
   const [tab, setTab] = useState<Tab>('smb')
   const [smb, setSmb] = useState<SmbListResponse | null>(null)
-  const [nfs, setNfs] = useState<NfsListResponse | null>(null)
   const [mounts, setMounts] = useState<MountsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -89,18 +72,16 @@ function Settings() {
   const [notice, setNotice] = useState('')
 
   const [smbForm, setSmbForm] = useState<SmbForm | null>(null)
-  const [nfsForm, setNfsForm] = useState<NfsForm | null>(null)
   const [mountForm, setMountForm] = useState<MountForm | null>(null)
   const [userName, setUserName] = useState('')
   const [userPass, setUserPass] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([listSmbShares(), listNfsExports(), listMounts()])
-      .then(([a, b, c]) => {
+    Promise.all([listSmbShares(), listMounts()])
+      .then(([a, c]) => {
         if (cancelled) return
         setSmb(a)
-        setNfs(b)
         setMounts(c)
       })
       .catch((e: Error) => {
@@ -117,9 +98,6 @@ function Settings() {
   const refreshAll = () => {
     void listSmbShares()
       .then(setSmb)
-      .catch((e: Error) => setError(e.message))
-    void listNfsExports()
-      .then(setNfs)
       .catch((e: Error) => setError(e.message))
     void listMounts()
       .then(setMounts)
@@ -216,56 +194,6 @@ function Settings() {
     act(() => deleteSmbUser(name), `已删除 SMB 用户 ${name}`)
   }
 
-  // ---- NFS 导出 ----
-  const openNfsForm = (exp?: NfsExport) => {
-    setActionError('')
-    if (exp) {
-      setNfsForm({
-        original: exp.name,
-        name: exp.name,
-        path: exp.path,
-        clients: exp.clients,
-        read_only: exp.read_only,
-        root_squash: exp.root_squash,
-      })
-    } else {
-      setNfsForm({
-        original: null,
-        name: '',
-        path: '',
-        clients: '192.168.6.0/24',
-        read_only: false,
-        root_squash: true,
-      })
-    }
-  }
-
-  const saveNfs = () => {
-    if (!nfsForm) return
-    const name = nfsForm.name.trim()
-    if (!name) {
-      setActionError('请填写导出名')
-      return
-    }
-    const input: NfsExportInput = {
-      path: nfsForm.path.trim(),
-      clients: nfsForm.clients.trim(),
-      read_only: nfsForm.read_only,
-      root_squash: nfsForm.root_squash,
-    }
-    const original = nfsForm.original
-    if (original) {
-      act(() => updateNfsExport(original, input), `已更新导出 ${original}`, () => setNfsForm(null))
-    } else {
-      act(() => createNfsExport({ ...input, name }), `已创建导出 ${name}`, () => setNfsForm(null))
-    }
-  }
-
-  const removeNfs = (name: string) => {
-    if (!window.confirm(`确定删除 NFS 导出「${name}」吗？`)) return
-    act(() => deleteNfsExport(name), `已删除导出 ${name}`)
-  }
-
   // ---- 远程挂载 ----
   const openMountForm = (m?: RemoteMount) => {
     setActionError('')
@@ -335,7 +263,6 @@ function Settings() {
   }
 
   const smbServices = smb?.services
-  const nfsServices = nfs?.services
   const mountBase = mounts?.base ?? '网络挂载'
 
   return (
@@ -351,16 +278,13 @@ function Settings() {
         <button className={`settings-tab ${tab === 'smb' ? 'active' : ''}`} onClick={() => setTab('smb')}>
           SMB 共享
         </button>
-        <button className={`settings-tab ${tab === 'nfs' ? 'active' : ''}`} onClick={() => setTab('nfs')}>
-          NFS 导出
-        </button>
         <button className={`settings-tab ${tab === 'mounts' ? 'active' : ''}`} onClick={() => setTab('mounts')}>
           远程挂载
         </button>
       </nav>
 
       {notice && <p className="settings-notice">{notice}</p>}
-      {actionError && !smbForm && !nfsForm && !mountForm && (
+      {actionError && !smbForm && !mountForm && (
         <p className="files-error settings-banner">{actionError}</p>
       )}
       {error && <p className="files-error settings-banner">{error}</p>}
@@ -456,51 +380,6 @@ function Settings() {
               <p className="settings-hint">暂无 SMB 用户</p>
             )}
           </div>
-        </section>
-      )}
-
-      {!loading && tab === 'nfs' && (
-        <section className="settings-panel">
-          <div className="settings-section-head">
-            <h2 className="settings-section-title">NFS 导出</h2>
-            {nfsServices && (
-              <>
-                <ServiceBadge name="nfs-ganesha" state={nfsServices.nfs_ganesha} />
-                <ServiceBadge name="rpcbind" state={nfsServices.rpcbind} />
-              </>
-            )}
-            <span className="settings-spacer" />
-            <button className="btn btn-primary" onClick={() => openNfsForm()}>
-              新增导出
-            </button>
-          </div>
-          <p className="settings-hint">
-            客户端挂载：<code>mount -t nfs &lt;NAS地址&gt;:/&lt;导出名&gt; /mnt/xxx</code>；客户端填写
-            IP/CIDR，多个用逗号分隔，<code>*</code> 表示不限制。修改后自动重载 nfs-ganesha。
-          </p>
-
-          {nfs?.exports.length === 0 && <p className="files-hint">暂无 NFS 导出</p>}
-          {nfs?.exports.map((e) => (
-            <article key={e.name} className="settings-card">
-              <div className="settings-card-head">
-                <span className="settings-card-title">/{e.name}</span>
-                <span className="badge">{e.read_only ? '只读' : '读写'}</span>
-                <span className="badge">{e.root_squash ? 'root_squash' : 'no_root_squash'}</span>
-                <span className="settings-actions">
-                  <button className="btn" onClick={() => openNfsForm(e)}>
-                    编辑
-                  </button>
-                  <button className="btn btn-danger" onClick={() => removeNfs(e.name)}>
-                    删除
-                  </button>
-                </span>
-              </div>
-              <div className="settings-card-body">
-                <span>路径：{e.path || '（数据根目录）'}</span>
-                <span>客户端：{e.clients}</span>
-              </div>
-            </article>
-          ))}
         </section>
       )}
 
@@ -620,64 +499,6 @@ function Settings() {
                 取消
               </button>
               <button className="btn btn-primary" onClick={saveSmb}>
-                保存
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {nfsForm && (
-        <div className="modal-mask" onClick={() => setNfsForm(null)}>
-          <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
-            <h3 className="modal-title">{nfsForm.original ? `编辑导出「/${nfsForm.original}」` : '新增 NFS 导出'}</h3>
-            <div className="settings-field">
-              <label>导出名（即 NFSv4 pseudo 路径 /&lt;名称&gt;）</label>
-              <input
-                value={nfsForm.name}
-                disabled={Boolean(nfsForm.original)}
-                placeholder="如 nas_data"
-                onChange={(e) => setNfsForm({ ...nfsForm, name: e.target.value })}
-              />
-            </div>
-            <div className="settings-field">
-              <label>路径（相对数据目录，留空 = 数据根目录）</label>
-              <input
-                value={nfsForm.path}
-                placeholder="如 影视"
-                onChange={(e) => setNfsForm({ ...nfsForm, path: e.target.value })}
-              />
-            </div>
-            <div className="settings-field">
-              <label>允许的客户端（IP/CIDR，逗号分隔；* 表示不限制）</label>
-              <input
-                value={nfsForm.clients}
-                placeholder="192.168.6.0/24"
-                onChange={(e) => setNfsForm({ ...nfsForm, clients: e.target.value })}
-              />
-            </div>
-            <label className="settings-check">
-              <input
-                type="checkbox"
-                checked={nfsForm.read_only}
-                onChange={(e) => setNfsForm({ ...nfsForm, read_only: e.target.checked })}
-              />
-              只读导出
-            </label>
-            <label className="settings-check">
-              <input
-                type="checkbox"
-                checked={nfsForm.root_squash}
-                onChange={(e) => setNfsForm({ ...nfsForm, root_squash: e.target.checked })}
-              />
-              root_squash（客户端 root 映射为匿名用户，更安全）
-            </label>
-            {formError}
-            <div className="modal-actions">
-              <button className="btn" onClick={() => setNfsForm(null)}>
-                取消
-              </button>
-              <button className="btn btn-primary" onClick={saveNfs}>
                 保存
               </button>
             </div>
